@@ -17,20 +17,19 @@
 
 자세한 내용은 [기획서](docs/PLAN.md)에 있습니다.
 
-## 시제품 실행
+## 직접 빌드하기
 
 Windows와 [Rust](https://rustup.rs)가 필요합니다.
 
 ```
-cd prototype
-cargo run --release -- 2 30
+cargo run --release
 ```
 
-첫 번째 숫자는 크기(1~3배), 두 번째는 자동으로 꺼질 때까지의 시간(초)입니다. `Ctrl+Alt+D`로 숨기고 다시 띄웁니다.
+`Ctrl+Alt+D`로 숨기고 다시 띄웁니다. `Ctrl+Alt`를 누른 채 끌면 옮길 수 있습니다.
 
 ## 라이선스
 
 - **코드:** [GPL-3.0](LICENSE)
 - **캐릭터 그림(`art/`, `docs/cast.gif`):** [CC BY 4.0](art/LICENSE)
 
-기본 캐릭터 그림은 생성형 AI(Google Gemini, Nano Banana)로 만든 뒤 배경과 색을 정리한 것입니다.
+기본 캐릭터 그림은 생성형 AI로 만든 뒤 배경과 색을 정리한 것입니다.
