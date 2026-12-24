@@ -42,6 +42,7 @@ pub fn open(class: &str, title: &str, width: i32, height: i32, proc: WNDPROC) ->
         wc.lpfnWndProc = proc;
         wc.hInstance = instance;
         wc.lpszClassName = class.as_ptr();
+        wc.hIcon = LoadIconW(instance, 1 as _);
         wc.hCursor = LoadCursorW(null_mut(), IDC_ARROW);
         wc.hbrBackground = CreateSolidBrush(BACK);
         if RegisterClassW(&wc) == 0 {
