@@ -42,6 +42,16 @@ impl Sheet {
         }
         Ok(Sheet { pixels, palette })
     }
+
+    /// 앉아 있는 모습에서 빈 가장자리를 잘라 낸 그림과 그 너비. 도감에 쓴다.
+    pub fn sitting(&self) -> (Vec<u32>, usize) {
+        let at = |x: usize, y: usize| self.palette[self.pixels[y * FRAME * FRAMES + 6 * FRAME + x] as usize];
+        let columns: Vec<_> = (0..FRAME).filter(|&x| (0..FRAME).any(|y| at(x, y) != 0)).collect();
+        let rows: Vec<_> = (0..FRAME).filter(|&y| (0..FRAME).any(|x| at(x, y) != 0)).collect();
+        let (Some(&left), Some(&right)) = (columns.first(), columns.last()) else { return (vec![], 0) };
+        let rows = rows[0]..=rows[rows.len() - 1];
+        (rows.flat_map(|y| (left..=right).map(move |x| at(x, y))).collect(), right + 1 - left)
+    }
 }
 
 /// 앉아 있는 프레임에서 얼굴만 잘라 한 변이 `size`인 그림(0xAARRGGBB)으로 줄인다. 트레이 아이콘에 쓴다.
