@@ -113,8 +113,11 @@ const SKIN_NOTE: i32 = 72;
 const FOLLOW_DARK: i32 = 73;
 const SKIN_FOLDER: i32 = 74;
 
-const LANGUAGES: [Language; 3] =
-    [Language::Auto, Language::Only(Lang::Korean), Language::Only(Lang::English)];
+/// 언어 고르기의 순서
+fn languages() -> impl Iterator<Item = Language> {
+    std::iter::once(Language::Auto).chain(Lang::ALL.map(Language::Only))
+}
+
 const MINUTE_KEYS: [&str; 3] = ["idle_minutes", "reading_minutes", "meeting_minutes"];
 /// 지난 7일을 다시 계산해 보여줄 기준(분)
 const COMPARED: [i64; 3] = [3, 5, 10];
@@ -360,21 +363,36 @@ fn row_heights(window: HWND) {
     }
 }
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 고를 수 있는 언어를 늘리고, 시험 번역이면 알려 달라는 안내를 보여줌
+ * Expected Effect: Users find their own language by its own name, and know where to report odd wording
+ */
 fn general_page(window: HWND) {
     label(window, tr!("언어(&L)", "&Language"), (X, 62, 130));
     let auto = tr!("자동 (Windows 표시 언어)", "Automatic (Windows display language)");
-    choices(window, LANGUAGE, &[auto, "한국어", "English"], (FIELD, 62, 260));
-    check_box(window, AUTOSTART, tr!("Windows 시작 시 실행(&W)", "Start with &Windows"), 98);
+    let names: Vec<_> = std::iter::once(auto).chain(Lang::ALL.map(Lang::title)).collect();
+    choices(window, LANGUAGE, &names, (FIELD, 62, 260));
+    // 안내가 있으면 그 아래를 모두 내린다
+    let y = if lang::now().on_trial() { 28 } else { 0 };
+    if y > 0 {
+        let about = tr!(
+            "시험 번역입니다. 어색한 곳이 있으면 GitHub에 알려 주세요.",
+            "This is a trial translation. If something reads oddly, let us know on GitHub."
+        );
+        note(window, HINT, about, (X, 94, W, 20));
+    }
+    check_box(window, AUTOSTART, tr!("Windows 시작 시 실행(&W)", "Start with &Windows"), y + 98);
 
-    section(window, tr!("러닝머신", "Treadmill"), 140);
-    label(window, tr!("핫키(&H)", "&Hotkey"), (X, 170, 130));
-    let field = edit(window, HOTKEY, ES_READONLY, (FIELD, 170, 148));
+    section(window, tr!("러닝머신", "Treadmill"), y + 140);
+    label(window, tr!("핫키(&H)", "&Hotkey"), (X, y + 170, 130));
+    let field = edit(window, HOTKEY, ES_READONLY, (FIELD, y + 170, 148));
     unsafe { SetWindowLongPtrW(field, GWLP_WNDPROC, hotkey_proc as *const () as isize) };
-    button(window, HOTKEY_OFF, tr!("끄기(&O)", "&Turn off"), (FIELD + 156, 169, 148));
-    note(window, HOTKEY_NOTE, "", (FIELD, 200, 304, 36));
+    button(window, HOTKEY_OFF, tr!("끄기(&O)", "&Turn off"), (FIELD + 156, y + 169, 148));
+    note(window, HOTKEY_NOTE, "", (FIELD, y + 200, 304, 38));
 
-    section(window, tr!("업데이트", "Updates"), 252);
-    check_box(window, AUTO_UPDATE, tr!("자동 업데이트(&U)", "&Update automatically"), 280);
+    section(window, tr!("업데이트", "Updates"), y + 252);
+    check_box(window, AUTO_UPDATE, tr!("자동 업데이트(&U)", "&Update automatically"), y + 280);
     let blocked = update::blocked();
     let about = match blocked {
         None => tr!(
@@ -389,14 +407,14 @@ fn general_page(window: HWND) {
             "Not available in this build.\nOnly the version from GitHub updates itself."
         ),
     };
-    note(window, HINT, about, (X + 18, 304, W - 18, 36));
+    note(window, HINT, about, (X + 18, y + 304, W - 18, 38));
     ui::enable(window, AUTO_UPDATE, blocked.is_none(), LANGUAGE);
 }
 
 fn screen_page(window: HWND) {
     label(window, tr!("스킨(&K)", "S&kin"), (X, 62, 130));
     choices(window, SKIN, &[""; 0], (FIELD, 62, 260));
-    note(window, SKIN_NOTE, "", (FIELD, 92, 304, 36));
+    note(window, SKIN_NOTE, "", (FIELD, 92, 304, 38));
     let night = tr!("Windows가 어두우면 밤 스킨 쓰기(&N)", "Use the &Night skin when Windows is dark");
     check_box(window, FOLLOW_DARK, night, 138);
     button(window, SKIN_FOLDER, tr!("스킨 폴더 열기(&F)", "Open skin &folder"), (X, 174, 148));
@@ -404,7 +422,7 @@ fn screen_page(window: HWND) {
         "직접 만든 스킨을 이 폴더에 넣으면\n위 목록에 나타납니다.",
         "Put a skin you made in this folder\nand it appears in the list above."
     );
-    note(window, HINT, about, (X + 160, 170, W - 160, 36));
+    note(window, HINT, about, (X + 160, 170, W - 160, 38));
 
     section(window, tr!("러닝머신", "Treadmill"), 228);
     label(window, tr!("크기(&S)", "&Size"), (X, 258, 130));
@@ -487,7 +505,7 @@ fn time_page(window: HWND) {
         "고르면 일반 기준이 바뀝니다.\n기준을 바꾸면 지난 기록도 다시 계산합니다. 열린 동물은 그대로입니다.",
         "Choosing one changes the General limit.\nPast records are recalculated. Friends you've unlocked stay unlocked."
     );
-    note(window, HINT, about, (X, 244, W, 36));
+    note(window, HINT, about, (X, 244, W, 38));
 
     label(window, tr!("하루 시작 시각(&D)", "&Day starts at"), (X, 304, 130));
     let hours: Vec<String> = (0..24).map(|h| trf!("{}시", "{}:00", h)).collect();
@@ -496,7 +514,7 @@ fn time_page(window: HWND) {
         "이 시각이 되기 전에 한 일은 전날로 셉니다.",
         "Work before this hour counts toward\nthe previous day."
     );
-    note(window, HINT, about, (FIELD, 334, 304, 36));
+    note(window, HINT, about, (FIELD, 334, 304, 38));
 }
 
 fn rules_page(window: HWND) {
@@ -547,12 +565,12 @@ fn data_page(window: HWND) {
         "OneDrive처럼 PC끼리 동기화되는 폴더를 PC마다 똑같이 골라 주세요.\n작업시간을 합쳐서 보여주고, 겹치는 시간은 한 번만 셉니다.",
         "Choose the same synced folder, such as OneDrive, on each PC.\nYour work time is combined, and overlapping time is counted once."
     );
-    note(window, HINT, about, (X, 80, W, 36));
+    note(window, HINT, about, (X, 80, W, 38));
     label(window, tr!("연동 폴더", "Sync folder"), (X, 124, 84));
     edit(window, SYNC_PATH, ES_READONLY, (X + 88, 124, W - 88));
     button(window, SYNC_PICK, tr!("폴더 고르기…(&F)", "Choose a &folder…"), (X, 156, 140));
     button(window, SYNC_OFF, tr!("연동 끄기(&T)", "&Turn off sync"), (X + 150, 156, 140));
-    note(window, SYNC_NOTE, "", (X, 190, W, 36));
+    note(window, SYNC_NOTE, "", (X, 190, W, 38));
 
     section(window, tr!("백업과 내보내기", "Backup and export"), 240);
     let about = tr!(
@@ -567,7 +585,7 @@ fn data_page(window: HWND) {
     section(window, tr!("내 기록", "Your records"), 340);
     button(window, OPEN_FOLDER, tr!("기록 폴더 열기(&O)", "&Open data folder"), (X, 368, 140));
     button(window, ERASE, tr!("전체 삭제…(&D)", "&Delete all…"), (X + 150, 368, 140));
-    note(window, DATA_NOTE, "", (X, 410, W, 36));
+    note(window, DATA_NOTE, "", (X, 410, W, 38));
 }
 
 fn about_page(window: HWND) {
@@ -670,7 +688,7 @@ fn show_general(window: HWND) {
     }) else {
         return;
     };
-    select(item(window, LANGUAGE), LANGUAGES.iter().position(|&l| l == language).unwrap_or(0));
+    select(item(window, LANGUAGE), languages().position(|l| l == language).unwrap_or(0));
     check(item(window, AUTOSTART), system::autostart());
     let updates = item(window, AUTO_UPDATE);
     check(updates, auto_update && unsafe { IsWindowEnabled(updates) != 0 });
@@ -1175,7 +1193,7 @@ fn command(window: HWND, id: i32, code: u32) {
         }
         (LANGUAGE, CBN_SELCHANGE | CBN_CLOSEUP) => {
             let now = with_app(|a| a.config.language);
-            if let Some(new) = picked().map(|i| LANGUAGES[i]).filter(|&l| Some(l) != now) {
+            if let Some(new) = picked().and_then(|i| languages().nth(i)).filter(|&l| Some(l) != now) {
                 save(window, "language", new.id());
             }
         }

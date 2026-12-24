@@ -43,7 +43,7 @@ use pawmill::{
 use std::{
     cell::{Cell, RefCell},
     fs, io,
-    mem::{size_of, take, zeroed},
+    mem::{replace, size_of, take, zeroed},
     path::{Path, PathBuf},
     ptr::{null, null_mut},
     time::{Duration, SystemTime},
@@ -131,10 +131,16 @@ impl Surface {
         unsafe { std::slice::from_raw_parts_mut(self.bits, self.width * self.height) }
     }
 
+    /// 글꼴을 버린다. 다음에 글자를 쓸 때 그때의 언어에 맞춰 다시 만든다.
+    fn drop_font(&mut self) {
+        unsafe { DeleteObject(self.font) };
+        self.font = null_mut();
+    }
+
     /*
      * Fixed: 24DEC2026
-     * Purpose: 정수배가 아닌 크기에서도 말풍선 안쪽만 불투명하게 만들고, 글자색을 스킨에 맞춤
-     * Expected Effect: Text stays readable and the bubble outline stays clean at every size
+     * Purpose: 정수배가 아닌 크기에서도 말풍선 안쪽만 불투명하게 만들고, 화면 언어에 맞는 글꼴과 스킨에 맞는 글자색을 씀
+     * Expected Effect: Text stays readable in every language and the bubble outline stays clean at every size
      */
     /// 말풍선 글자. GDI는 알파를 지우므로 쓴 뒤에 다시 불투명하게 만든다.
     fn text(&mut self, text: &str, ink: u32) {
@@ -142,7 +148,7 @@ impl Surface {
         let (x0, y0, x1, y1) = render::BUBBLE;
         unsafe {
             if self.font.is_null() {
-                let (height, face) = (-(at(11) as i32), wide("맑은 고딕"));
+                let (height, face) = (-(at(11) as i32), wide(lang::now().font()));
                 let (weight, quality) = (FW_NORMAL as i32, ANTIALIASED_QUALITY as u32);
                 self.font = CreateFontW(height, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, quality, 0, face.as_ptr());
             }
@@ -382,7 +388,7 @@ impl App {
 
     /*
      * Fixed: 24DEC2026
-     * Purpose: 저장소를 새로 열지 않고 바뀐 기준만 넘기고, 화면 언어와 핫키도 바로 바꿈
+     * Purpose: 저장소를 새로 열지 않고 바뀐 기준만 넘기고, 화면 언어와 핫키, 모두 열기도 바로 바꿈
      * Expected Effect: Changing settings can no longer lose the session in progress, and no restart is needed
      */
     /// 설정 파일이 바뀌었으면 다시 읽고, 바뀐 기준으로 지난 기록을 다시 계산한다.
@@ -400,7 +406,12 @@ impl App {
         if !self.set_hotkey(self.config.hotkey) && self.config.hotkey != hotkey {
             self.hotkey_notice();
         }
+        if replace(&mut self.state.all, self.config.unlock_all) != self.config.unlock_all {
+            self.dress();
+            self.tray_icon();
+        }
         if lang::set(self.config.language.resolve(system::language())) {
+            self.surface.drop_font();
             self.reopen_windows();
         }
     }
@@ -1031,6 +1042,7 @@ fn main() {
     let state = fs::read(dir.join("state.txt")).unwrap_or_default();
     let mut state = State::parse(&String::from_utf8_lossy(&state));
     let unlocked = state.unlock(store.count(&[], week, week, now).2);
+    state.all = config.unlock_all;
     let friend = state.friend();
     state.character = Some(friend.id.into());
     let mut workout = state.workout();

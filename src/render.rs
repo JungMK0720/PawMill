@@ -342,6 +342,37 @@ const TODAY: [[&str; 7]; 5] = [
     [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
     ["#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."],
 ];
+/// 일본어 `今日`와 중국어 `今天`
+const JIN: [&str; 11] = [
+    ".....#.....",
+    "....#.#....",
+    "...#...#...",
+    "..#.....#..",
+    ".#..###..#.",
+    "#.........#",
+    "..#######..",
+    ".......#...",
+    "......#....",
+    ".....#.....",
+    "....#......",
+];
+const RI: [&str; 10] = [
+    "#######", "#.....#", "#.....#", "#.....#", "#######", "#.....#", "#.....#", "#.....#", "#.....#",
+    "#######",
+];
+const TIAN: [&str; 11] = [
+    ".#########.",
+    ".....#.....",
+    ".....#.....",
+    ".....#.....",
+    "###########",
+    ".....#.....",
+    "....#.#....",
+    "....#.#....",
+    "...#...#...",
+    ".##.....##.",
+    "#.........#",
+];
 const DIGITS: [[&str; 7]; 10] = [
     [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
     ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
@@ -358,7 +389,7 @@ const COLON: [&str; 7] = [".", "#", ".", ".", ".", "#", "."];
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 정수배뿐 아니라 임의의 크기로 그리고, 러닝머신 말고 다른 운동 기구도 그리고, 영어 화면에서는 TODAY라고 적음
+ * Purpose: 정수배뿐 아니라 임의의 크기로 그리고, 러닝머신 말고 다른 운동 기구도 그리고, "오늘"을 화면 언어로 적음
  * Expected Effect: Pixel art keeps clean edges at every size from 75% to 400% for every workout and language
  */
 /// 그림을 너비 `w`, 높이 `h`에 맞춰 `out`에 쓴다.
@@ -371,16 +402,32 @@ pub fn draw(sheet: &Sheet, scene: &Scene, p: &Paint, (w, h): (usize, usize), out
     c.frame(6, FLOOR + 8, 146, H as i32, LINE, p.dark);
     c.rect(7, FLOOR + 9, 145, FLOOR + 11, p.metal);
     let digits = scene.time.bytes().map(|b| if b == b':' { 4 } else { 12 }).sum::<i32>() - 2;
-    let label = if scene.lang == Lang::Korean { 22 } else { 34 };
+    let label = match scene.lang {
+        Lang::Korean => 22,
+        Lang::English => 34,
+        Lang::Japanese => 26,
+        Lang::Chinese => 30,
+    };
     let x = (W as i32 - (label + digits)) / 2;
     c.frame(x - 6, FLOOR + 12, x + label + digits + 6, H as i32 - 2, LINE, p.screen);
-    if scene.lang != Lang::Korean {
-        for (x, letter) in (x..).step_by(6).zip(&TODAY) {
-            c.glyph(x, FLOOR + 18, letter, 1, p.label);
+    match scene.lang {
+        Lang::Korean => {
+            c.glyph(x, FLOOR + 17, &O, 1, p.label);
+            c.glyph(x + 8, FLOOR + 17, &NEUL, 1, p.label);
         }
-    } else {
-        c.glyph(x, FLOOR + 17, &O, 1, p.label);
-        c.glyph(x + 8, FLOOR + 17, &NEUL, 1, p.label);
+        Lang::English => {
+            for (x, letter) in (x..).step_by(6).zip(&TODAY) {
+                c.glyph(x, FLOOR + 18, letter, 1, p.label);
+            }
+        }
+        Lang::Japanese => {
+            c.glyph(x, FLOOR + 16, &JIN, 1, p.label);
+            c.glyph(x + 12, FLOOR + 17, &RI, 1, p.label);
+        }
+        Lang::Chinese => {
+            c.glyph(x, FLOOR + 16, &JIN, 1, p.label);
+            c.glyph(x + 12, FLOOR + 16, &TIAN, 1, p.label);
+        }
     }
     let mut x = x + label;
     for b in scene.time.bytes() {
@@ -525,7 +572,7 @@ mod tests {
         for (n, (mood, step, time, bubble)) in moods.into_iter().enumerate() {
             let mut out = vec![0u32; w * h];
             let scene = Scene {
-                lang: if n < 2 { Lang::Korean } else { Lang::English },
+                lang: Lang::ALL[n],
                 ..Scene::new(Workout::Treadmill, mood, step, time.into(), bubble)
             };
             draw(&sheet, &scene, &Paint::default(), (w, h), &mut out);
