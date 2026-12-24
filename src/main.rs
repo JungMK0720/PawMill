@@ -14,6 +14,7 @@ mod crypto;
 mod dex;
 mod dialog;
 mod http;
+mod look;
 mod pick;
 mod settings;
 mod stats;
@@ -32,6 +33,7 @@ use pawmill::{
     render::{self, Paint, Scene, Sheet},
     rules::{default_config, Class, Config},
     shape::{self, Drag, Shape},
+    skin,
     state::State,
     sync, tr,
     tracker::{Mood, Tracker},
@@ -61,8 +63,10 @@ const QUIT: usize = 3;
 const SYNC_EVERY: u32 = 300;
 /// 두 번째로 실행된 앱이 먼저 실행된 앱에 보내는 신호
 const WM_SHOW_AGAIN: u32 = WM_APP + 1;
-/// 화면 언어가 바뀌었다는 신호. `tray::WM_TRAY` 다음 번호다.
+/// 화면 언어나 스킨이 바뀌었다는 신호. `tray::WM_TRAY` 다음 번호다.
 const WM_LANGUAGE: u32 = WM_APP + 3;
+/// 스킨을 다시 확인하라는 신호
+const WM_SKIN: u32 = WM_APP + 4;
 /// 해금 말풍선을 보여주는 시간(틱)
 const GREETING: u32 = 15;
 /// 핫키를 등록하지 못했다는 말풍선을 보여주는 시간(틱)
@@ -109,7 +113,6 @@ impl Surface {
             }
             let old = SelectObject(dc, bitmap);
             SetBkMode(dc, TRANSPARENT as i32);
-            SetTextColor(dc, 0x0030_243A);
             let (bits, width, height) = (bits as *mut u32, width as usize, height as usize);
             Some(Surface {
                 dc,
@@ -136,11 +139,11 @@ impl Surface {
 
     /*
      * Fixed: 24DEC2026
-     * Purpose: 정수배가 아닌 크기에서도 말풍선 안쪽만 불투명하게 만들고, 화면 언어에 맞는 글꼴을 씀
+     * Purpose: 정수배가 아닌 크기에서도 말풍선 안쪽만 불투명하게 만들고, 화면 언어에 맞는 글꼴과 스킨에 맞는 글자색을 씀
      * Expected Effect: Text stays readable in every language and the bubble outline stays clean at every size
      */
     /// 말풍선 글자. GDI는 알파를 지우므로 쓴 뒤에 다시 불투명하게 만든다.
-    fn text(&mut self, text: &str) {
+    fn text(&mut self, text: &str, ink: u32) {
         let at = |n: usize| n * self.size / 100;
         let (x0, y0, x1, y1) = render::BUBBLE;
         unsafe {
@@ -149,6 +152,7 @@ impl Surface {
                 let (weight, quality) = (FW_NORMAL as i32, ANTIALIASED_QUALITY as u32);
                 self.font = CreateFontW(height, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, quality, 0, face.as_ptr());
             }
+            SetTextColor(self.dc, ink.swap_bytes() >> 8);
             let old = SelectObject(self.dc, self.font);
             for (i, line) in text.lines().enumerate() {
                 let mut r = RECT {
@@ -338,10 +342,10 @@ impl App {
 
     /*
      * Fixed: 24DEC2026
-     * Purpose: 동물뿐 아니라 운동도 도감에서 고르게 함
+     * Purpose: 동물뿐 아니라 운동과 스킨도 도감에서 고르게 함
      * Expected Effect: Every kind of unlock is picked and saved the same way
      */
-    /// 도감에서 고른 동물이나 운동으로 바꾼다. 잠긴 것은 고를 수 없다.
+    /// 도감에서 고른 것으로 바꾼다. 잠긴 것은 고를 수 없다.
     fn choose(&mut self, prize: Prize) {
         if !self.state.opened(prize) {
             return;
@@ -349,6 +353,10 @@ impl App {
         let chosen = match prize {
             Prize::Friend(_) => &mut self.state.character,
             Prize::Workout(_) => &mut self.state.workout,
+            Prize::Skin(s) => {
+                self.choose_skin(s.id);
+                return;
+            }
         };
         *chosen = Some(prize.id().into());
         self.save_state();
@@ -356,8 +364,9 @@ impl App {
         self.tray_icon();
     }
 
-    /// 고른 동물과 운동의 그림을 읽는다. 그 운동을 하는 그림이 없는 동물은 러닝머신에서 달린다.
+    /// 고른 스킨을 입히고, 고른 동물과 운동의 그림을 읽는다. 그 운동을 하는 그림이 없는 동물은 러닝머신에서 달린다.
     fn dress(&mut self) {
+        self.apply_skin();
         let (friend, workout) = (self.state.friend(), self.state.workout());
         let workout = if friend.can(workout) { workout } else { Workout::Treadmill };
         let Ok(sheet) = friend.sheet(workout) else { return };
@@ -403,9 +412,13 @@ impl App {
         }
         if lang::set(self.config.language.resolve(system::language())) {
             self.surface.drop_font();
-            // 열려 있는 창은 `with_app` 바깥에서 다시 연다
-            unsafe { PostMessageW(self.window, WM_LANGUAGE, 0, 0) };
+            self.reopen_windows();
         }
+    }
+
+    /// 열려 있는 창은 `with_app` 바깥에서 다시 연다.
+    fn reopen_windows(&self) {
+        unsafe { PostMessageW(self.window, WM_LANGUAGE, 0, 0) };
     }
 
     /// 설정 파일을 고치고 바로 반영한다. 밖에서 고친 내용을 덮어쓰지 않도록 늘 새로 읽어서 고친다.
@@ -544,7 +557,7 @@ impl App {
         let size = (self.surface.width, self.surface.height);
         render::draw(&self.sheet, &scene, &self.paint, size, self.surface.pixels());
         if bubble {
-            self.surface.text(&text);
+            self.surface.text(&text, skin::ink_on(self.paint.bubble));
         }
         let blend = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
@@ -771,7 +784,7 @@ fn keep_from(now: i64, config: &Config) -> i64 {
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 제목 표시줄처럼 끌게 하던 방식을 버리고 마우스를 직접 처리하고, 바꾸기를 마치면 설정 창으로 돌아감
+ * Purpose: 제목 표시줄처럼 끌게 하던 방식을 버리고 마우스를 직접 처리하고, 바꾸기를 마치면 설정 창으로 돌아감. Windows의 어두운 모드와 고대비 모드를 따라감
  * Expected Effect: Dragging a corner resizes the window, dragging elsewhere moves it, and keyboard users return to where they were
  */
 unsafe extern "system" fn window_proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -887,13 +900,19 @@ unsafe extern "system" fn window_proc(window: HWND, msg: u32, wp: WPARAM, lp: LP
             }
         }
         WM_LANGUAGE => {
-            let windows: [(&str, fn()); 3] =
-                [(dex::CLASS, dex::open), (stats::CLASS, stats::open), (settings::CLASS, settings::open)];
-            for (class, open) in windows {
-                if ui::close(class) {
-                    open();
-                }
-            }
+            // 다른 창을 여닫는 동안에도 초점이 옮겨 간다
+            settings::keep_focus();
+            // 뒤에 여는 창이 앞에 놓인다. 바꾸는 곳인 설정 창이 가려지지 않게 한다.
+            ui::reopen(dex::CLASS, dex::open);
+            ui::reopen(stats::CLASS, stats::open);
+            ui::reopen(settings::CLASS, settings::open);
+        }
+        // 어두운 모드나 고대비 모드가 바뀌었을 수 있다. 다른 일을 하는 도중에도 오므로 끝난 뒤에 본다.
+        WM_SETTINGCHANGE | WM_SYSCOLORCHANGE => {
+            PostMessageW(window, WM_SKIN, 0, 0);
+        }
+        WM_SKIN => {
+            with_app(App::apply_skin);
         }
         // 탐색기가 다시 시작되면 아이콘을 다시 만들어야 한다
         _ if msg != 0 && msg == TASKBAR_CREATED.get() => {
@@ -1024,8 +1043,6 @@ fn main() {
     let mut state = State::parse(&String::from_utf8_lossy(&state));
     let unlocked = state.unlock(store.count(&[], week, week, now).2);
     state.all = config.unlock_all;
-    let skin = state.skin().load();
-    ui::set_colors(skin.colors);
     let friend = state.friend();
     state.character = Some(friend.id.into());
     let mut workout = state.workout();
@@ -1092,7 +1109,7 @@ fn main() {
             sheet,
             workout,
             surface,
-            paint: skin.paint,
+            paint: Paint::default(),
             shown: None,
             step: 0,
             ticks: 0,
@@ -1117,6 +1134,7 @@ fn main() {
         if unlocked {
             app.save_state();
         }
+        app.apply_skin();
         app.place();
         app.tray_icon();
         app.tick();

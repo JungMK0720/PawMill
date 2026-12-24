@@ -129,6 +129,32 @@ pub fn set_autostart(on: bool) -> bool {
     write_value(RUN_KEY, "PawMill", on.then(autostart_command).as_deref())
 }
 
+/// Windows에서 앱을 어둡게 보이도록 정해 두었는지
+pub fn dark_mode() -> bool {
+    let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+    let (name, mut light, mut size) = (wide("AppsUseLightTheme"), 1u32, 4);
+    unsafe {
+        let (kind, out) = (std::ptr::null_mut(), &mut light as *mut u32 as _);
+        RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_DWORD, kind, out, &mut size);
+    }
+    light == 0
+}
+
+/// 고대비 모드인지. 이때는 사용자가 고른 Windows의 색을 따라야 한다.
+pub fn high_contrast() -> bool {
+    /// `HIGHCONTRASTW`
+    #[repr(C)]
+    struct Contrast {
+        size: u32,
+        flags: u32,
+        scheme: *mut u16,
+    }
+    let size = size_of::<Contrast>() as u32;
+    let mut c = Contrast { size, flags: 0, scheme: std::ptr::null_mut() };
+    unsafe { SystemParametersInfoW(SPI_GETHIGHCONTRAST, size, &mut c as *mut Contrast as _, 0) };
+    c.flags & 1 != 0
+}
+
 fn read_value(key: &str, name: &str) -> Option<Vec<u16>> {
     let mut buf = [0u16; 1024];
     let mut size = size_of_val(&buf) as u32;
