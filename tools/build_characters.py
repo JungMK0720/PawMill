@@ -27,14 +27,14 @@ CAST = {
     "horse": ("horse-turnaround-v1.png", "horse-run-v1.png", "horse-rest-v1.png", ()),
     "monkey": ("monkey-turnaround-v1.png", "monkey-run-v1.png", "monkey-rest-v1.png", ()),
     "rat": ("rat-turnaround-v2.png", "rat-run-v1.png", "rat-rest-v1.png", ()),
-    "snake": ("snake-turnaround-v2.png", "snake-run-v1.png", "snake-rest-v1.png", ()),
+    "snake": ("snake-turnaround-v4.png", "snake-run-v3.png", "snake-rest-v2.png", ()),
     "tiger": ("tiger-turnaround-v1.png", "tiger-run-v1.png", "tiger-rest-v1.png", ()),
     "dragon": ("dragon-turnaround-v1.png", "dragon-run-v1.png", "dragon-rest-v1.png", (2,)),
 }
 # 초안의 픽셀 격자가 조금씩 휘고 소품이 작아 세밀하게 정리하는 이름
 FINE = ("sheep", "horse", "monkey", "rat", "snake", "tiger", "dragon")
 # 걷기 두 장면이 거의 같아 하나를 다리가 모이는 달리기 장면으로 바꾸는 이름
-SAME_WALK = ("dog", "chicken", "snake")
+SAME_WALK = ("dog", "chicken")
 # 달리기 장면은 머리가 낮아 대신 4방향의 오른쪽 서기 장면으로 바꾸는 이름
 STAND_WALK = ("tiger",)
 
