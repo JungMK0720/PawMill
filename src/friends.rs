@@ -4,17 +4,18 @@
  * Purpose: 도감에 있는 동물과 해금 시간
  */
 
-use crate::render::Sheet;
+use crate::{render::Sheet, tr};
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 이름과 시간만 있던 표에 그림과 제작자를 함께 둠
+ * Purpose: 이름과 시간만 있던 표에 영어 이름, 그림, 제작자를 함께 둠
  * Expected Effect: Adding a new friend takes one line and one image
  */
 pub struct Friend {
     /// `state.txt`와 그림 폴더에서 쓰는 이름표
     pub id: &'static str,
-    pub name: &'static str,
+    /// 한국어와 영어 이름
+    names: (&'static str, &'static str),
     /// 해금에 필요한 누적 작업시간
     pub hours: i64,
     pub author: &'static str,
@@ -22,10 +23,10 @@ pub struct Friend {
 }
 
 macro_rules! friend {
-    ($id:literal, $name:literal, $hours:literal) => {
+    ($id:literal, $ko:literal, $en:literal, $hours:literal) => {
         Friend {
             id: $id,
-            name: $name,
+            names: ($ko, $en),
             hours: $hours,
             author: "JungMK0720",
             png: include_bytes!(concat!("../art/characters/", $id, "/sprites.png")),
@@ -35,14 +36,18 @@ macro_rules! friend {
 
 /// 해금되는 순서대로 적는다.
 pub static FRIENDS: [Friend; 5] = [
-    friend!("dog", "강아지", 0),
-    friend!("rabbit", "토끼", 10),
-    friend!("pig", "돼지", 30),
-    friend!("chicken", "닭", 100),
-    friend!("cow", "소", 300),
+    friend!("dog", "강아지", "Dog", 0),
+    friend!("rabbit", "토끼", "Rabbit", 10),
+    friend!("pig", "돼지", "Pig", 30),
+    friend!("chicken", "닭", "Chicken", 100),
+    friend!("cow", "소", "Cow", 300),
 ];
 
 impl Friend {
+    pub fn name(&self) -> &'static str {
+        tr!(self.names.0, self.names.1)
+    }
+
     /// 잠긴 동물이 열릴 때까지 남은 시간(초). 되돌려질 수 있는 시간이 섞여 이미 넘었더라도 0은 아니다.
     pub fn left(&self, total: i64) -> i64 {
         (self.hours * 3600 - total).max(1)
@@ -55,7 +60,11 @@ impl Friend {
 
     /// 해금 말풍선
     pub fn greeting(&self) -> String {
-        format!("{}{} 왔어요!\n도감에서 만나보세요", self.name, subject(self.name))
+        let (ko, en) = self.names;
+        tr!(
+            format!("{ko}{} 왔어요!\n도감에서 만나보세요", subject(ko)),
+            format!("The {} is here!\nMeet it in Friends", en.to_lowercase())
+        )
     }
 }
 
@@ -71,7 +80,7 @@ pub fn opened(total: i64) -> usize {
  */
 /// 앞에서부터 `open`마리가 열렸을 때 다음 동물과 남은 시간(초). 모두 열었으면 없다.
 pub fn next(open: usize, total: i64) -> Option<(&'static str, i64)> {
-    FRIENDS.get(open).map(|f| (f.name, f.left(total)))
+    FRIENDS.get(open).map(|f| (f.name(), f.left(total)))
 }
 
 /// 받침이 있으면 `이`, 없으면 `가`
@@ -114,7 +123,7 @@ mod tests {
 
     #[test]
     fn particle_follows_the_final_consonant() {
-        let all = FRIENDS.each_ref().map(|f| format!("{}{}", f.name, subject(f.name)));
+        let all = FRIENDS.each_ref().map(|f| format!("{}{}", f.name(), subject(f.name())));
         assert_eq!(all, ["강아지가", "토끼가", "돼지가", "닭이", "소가"]);
     }
 

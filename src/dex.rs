@@ -4,8 +4,11 @@
  * Purpose: 해금한 동물을 보고 함께 달릴 동물을 고르는 도감 창
  */
 
-use crate::{ui, with_app};
-use pawmill::{day, friends::FRIENDS};
+use crate::{
+    ui::{self, Area},
+    with_app,
+};
+use pawmill::{day, friends::FRIENDS, tr, trf};
 use std::{cell::RefCell, ptr::null};
 use windows_sys::Win32::{
     Foundation::*,
@@ -13,7 +16,7 @@ use windows_sys::Win32::{
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
 
-type Area = (i32, i32, i32, i32);
+pub const CLASS: &str = "PawMillDex";
 
 const COLUMNS: usize = 3;
 const CARD: (i32, i32) = (176, 200);
@@ -49,7 +52,7 @@ thread_local! {
 }
 
 pub fn open() {
-    ui::open("PawMillDex", "PawMill 도감", 600, 536, Some(proc));
+    ui::open(CLASS, tr!("총총 도감", "PawMill Friends"), 600, 536, Some(proc));
 }
 
 fn now() -> Shown {
@@ -113,7 +116,14 @@ impl Dex {
         };
         let zoom = self.pictures.iter().map(fit).min().unwrap_or(1).max(1);
 
-        p.text("함께 달리는 친구들", (24, 14, 552, 30), 20, true, ui::INK, DT_LEFT);
+        p.text(
+            tr!("함께 달리는 친구들", "Your running friends"),
+            (24, 14, 552, 30),
+            20,
+            true,
+            ui::INK,
+            DT_LEFT,
+        );
         for (i, friend) in FRIENDS.iter().enumerate() {
             let area @ (x, y, w, _) = card(i);
             let (open, current) = (i < open, friend.id == running);
@@ -136,14 +146,14 @@ impl Dex {
                 }
             }
             let (name, color) = match (open, current) {
-                (true, true) => (format!("{} · 달리는 중", friend.name), ui::ACCENT),
-                (true, false) => (friend.name.into(), ui::INK),
-                _ => (friend.name.into(), ui::FAINT),
+                (true, true) => (trf!("{} · 달리는 중", "{} · running", friend.name()), ui::ACCENT),
+                (true, false) => (friend.name().into(), ui::INK),
+                _ => (friend.name().into(), ui::FAINT),
             };
             let note = if open {
-                format!("제작 {}", friend.author)
+                trf!("제작 {}", "Art by {}", friend.author)
             } else {
-                format!("앞으로 {}", day::hm(friend.left(total) + 59))
+                trf!("앞으로 {}", "{} to go", day::hm(friend.left(total) + 59))
             };
             p.text(&name, (x + 6, y + 150, w - 12, 22), 14, true, color, DT_CENTER);
             p.text(&note, (x + 6, y + 172, w - 12, 18), 12, false, ui::FAINT, DT_CENTER);
@@ -154,9 +164,10 @@ impl Dex {
         p.text("?", (x, y + 40, w, 80), 56, true, LINE, DT_CENTER);
         p.text("To Be Opened", (x, y + 150, w, 22), 14, true, ui::FAINT, DT_CENTER);
 
-        let sum = format!("누적 작업시간 {}", day::hm(total));
+        let sum = trf!("누적 작업시간 {}", "Total work time {}", day::hm(total));
         p.text(&sum, (24, 480, 552, 22), 14, true, ui::INK, DT_LEFT);
-        let license = "그림은 생성형 AI로 만들었습니다 · CC BY 4.0";
+        let license =
+            tr!("그림은 생성형 AI로 만들었습니다 · CC BY 4.0", "Artwork made with generative AI · CC BY 4.0");
         p.text(license, (24, 502, 552, 20), 12, false, ui::FAINT, DT_LEFT);
     }
 

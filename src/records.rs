@@ -7,7 +7,10 @@
  * 그래야 자리비움 기준을 바꿨을 때 지난 기록까지 다시 계산할 수 있다.
  */
 
-use crate::sync::{self, Log, Seen, Status};
+use crate::{
+    sync::{self, Log, Seen, Status},
+    tr,
+};
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Write},
@@ -463,7 +466,13 @@ impl Store {
     /// 바꾸지 않는다. 지운 구간은 언제나 우선한다. 지금이든 백업에서든 한 번 지운 시간은
     /// 백업을 불러와도 되살아나지 않는다.
     pub fn import(&mut self, path: &Path, now: i64) -> io::Result<usize> {
-        let bad = || io::Error::new(io::ErrorKind::InvalidData, "PawMill 백업 파일이 아니거나 깨졌습니다.");
+        let bad = || {
+            let why = tr!(
+                "총총 백업 파일이 아니거나 깨졌습니다.",
+                "This is not a PawMill backup, or it is damaged."
+            );
+            io::Error::new(io::ErrorKind::InvalidData, why)
+        };
         if fs::metadata(path)?.len() > sync::MAX_SIZE {
             return Err(bad());
         }

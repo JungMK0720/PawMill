@@ -8,6 +8,7 @@
 
 pub mod day;
 pub mod friends;
+pub mod lang;
 pub mod records;
 pub mod release;
 pub mod render;
