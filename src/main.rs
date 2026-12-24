@@ -269,7 +269,7 @@ impl App {
         }
         self.tray_update();
 
-        let covered = system::fullscreen() && !self.movable;
+        let covered = !self.movable && system::fullscreen(self.window);
         if covered != self.covered {
             self.covered = covered;
             self.apply_visibility();
