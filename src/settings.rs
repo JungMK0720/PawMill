@@ -1258,6 +1258,7 @@ fn click(window: HWND, id: i32) {
         }
         HOTKEY_OFF => set_hotkey(window, None),
         FOLLOW_DARK => {
+            with_view(|v| v.skin_problem = None);
             with_app(|a| a.follow_dark(on()));
             skin_changed(window);
         }
