@@ -11,7 +11,8 @@
 - [ ] **1. 버전 번호 올리기**\
   `Cargo.toml`의 `version`을 `0.2.0`처럼 숫자 세 개만 써서 바꿉니다. 이미 낸 번호는 다시 쓰지 마세요.
 - [ ] **2. 화면 그림 확인**\
-  앱 화면이 바뀌었다면 `docs/images`의 그림도 새로 찍습니다.
+  앱 화면이 달라졌다면 `docs/images` 안의 그림을 다시 찍습니다.\
+  동물이나 운동 기구 그림이 바뀌었다면 README 맨 위의 움직이는 그림(한국어는 `docs/cast.png`, 그 밖의 언어는 `docs/cast.en.png`)은 찍지 말고 `cargo run --example cast`로 다시 만듭니다.
 - [ ] **3. 시험과 빌드**\
   첫 줄(`python tools/build_notices.py`)은 외부 라이브러리나 Rust 버전이 바뀌었을 때만 실행하세요.
 
