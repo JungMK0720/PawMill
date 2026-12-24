@@ -33,6 +33,10 @@
 
 1.1.0부터 동물은 러닝머신 말고도 다섯 가지 운동을 합니다. `workouts.png`는 선택 사항입니다. 없으면 그 동물은 러닝머신에서만 달리고, 도감의 운동 카드에는 "아직 그림이 없어요"라고 나옵니다.
 
+![투명한 배경에 가로 4칸, 세로 5줄로 놓인 픽셀아트 강아지 운동 그림으로, 위에서부터 등산, 자전거, 천국의 계단, 턱걸이, 데드리프트 동작이 줄마다 네 장씩 기구 없이 그려져 있고, 봉이나 자전거 뼈대가 앞에 보여야 하는 자리는 비어 있습니다.](../art/characters/dog/workouts.png)
+
+위 강아지 그림이 예시이며, 몸에 비어 있는 곳은 앱이 그리는 기구가 앞에 보이는 자리입니다.
+
 - 파일과 크기: `workouts.png`, 가로 512 × 세로 640픽셀 (128×128픽셀 칸을 가로 4개, 세로 5줄로 배치)
 - 파일 형식, 배경, 색 수(32색 이하), 투명도(0 또는 255) 규칙은 기본 그림과 같습니다. 바닥선 규칙은 없습니다.
 - 칸 순서: 왼쪽에서 오른쪽으로 동작 1~4
@@ -129,6 +133,10 @@ Place eight frames side by side in one horizontal image.
 ## If you want to draw more: workout art
 
 Starting in 1.1.0, animals can do five workouts besides the treadmill. `workouts.png` is optional. Without it, the character runs only on the treadmill, and its workout card in the collection says "No art yet".
+
+![Pixel-art dog workouts on a transparent background in 4 columns and 5 rows, showing Hiking, Cycling, Stair climber, Pull-ups, and Deadlifts from top to bottom, with four poses per row, no equipment, and empty spots where a bar or bike frame should appear in front.](../art/characters/dog/workouts.png)
+
+The dog image above is an example, and the empty spots on the body are where the app draws equipment in front.
 
 - File and size: `workouts.png`, 512 × 640 px (128×128 px frames in a grid of 4 columns by 5 rows)
 - File format, background, color limit (32 or fewer), and alpha (0 or 255) follow the same rules as the base sheet. There is no foot line rule.
