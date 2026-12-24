@@ -1,4 +1,10 @@
-//! PawMill (총총): 작업시간을 재는 동안 러닝머신 위에서 동물이 달린다.
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 앱의 시작점과 러닝머신 창
+ *
+ * 작업시간을 재는 동안 러닝머신 위에서 동물이 달린다.
+ */
 #![windows_subsystem = "windows"]
 
 #[cfg(not(windows))]
@@ -68,6 +74,11 @@ struct Surface {
 }
 
 impl Surface {
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: 1~3배로만 만들던 그림판을 25% 간격의 크기로 만들도록 바꿈
+     * Expected Effect: The window fits any screen size, and memory use stays proportional to what is shown
+     */
     fn new(shape: Shape) -> Option<Surface> {
         let (width, height) = shape.pixels();
         unsafe {
@@ -108,6 +119,11 @@ impl Surface {
         unsafe { std::slice::from_raw_parts_mut(self.bits, self.width * self.height) }
     }
 
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: 정수배가 아닌 크기에서도 말풍선 안쪽만 불투명하게 만듦
+     * Expected Effect: Text stays readable and the bubble outline stays clean at every size
+     */
     /// 말풍선 글자. GDI는 알파를 지우므로 쓴 뒤에 다시 불투명하게 만든다.
     fn text(&mut self, text: &str) {
         let at = |n: usize| n * self.size / 100;
@@ -276,12 +292,22 @@ impl App {
         self.draw();
     }
 
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: 합계를 저장소가 계산하게 해 다른 PC의 기록과 지운 시간까지 반영
+     * Expected Effect: Totals are the same on every PC, and overlapping time is never counted twice
+     */
     fn count(&mut self, now: i64) {
         let (offset, hour) = (system::utc_offset(), self.config.day_start_hour);
         let (today, week) = (day::day_start(now, offset, hour), day::week_start(now, offset, hour));
         (self.today, self.week, self.total) = self.store.count(&self.tracker.live(now), today, week, now);
     }
 
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: 저장소를 새로 열지 않고 바뀐 기준만 넘김
+     * Expected Effect: Changing settings can no longer lose the session in progress
+     */
     /// 설정 파일이 바뀌었으면 다시 읽고, 바뀐 기준으로 지난 기록을 다시 계산한다.
     fn reload_config(&mut self, now: i64) {
         let path = self.dir.join("config.txt");
@@ -312,6 +338,11 @@ impl App {
         }
     }
 
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: Ctrl+Alt를 누르지 않아도 트레이 메뉴에서 위치와 크기를 바꿀 수 있게 함
+     * Expected Effect: The window can be moved and resized with the mouse, the wheel, or the keyboard alone
+     */
     fn animate(&mut self) {
         self.step = self.step.wrapping_add(1);
         let movable = self.editing.is_some()
@@ -349,6 +380,11 @@ impl App {
         format!("이번 주 {}\n{next}", day::hm(self.week))
     }
 
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: 해금 알림과 크기 안내도 말풍선에 보여줌
+     * Expected Effect: Users notice new friends and see the current size without opening another window
+     */
     fn draw(&mut self) {
         let hovered = self.hovered();
         let bubble = hovered || self.movable || self.notice.is_some();
@@ -384,6 +420,11 @@ impl App {
         self.shown = (ok != 0).then_some((scene, text));
     }
 
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: 위치를 position.txt가 아니라 state.txt에서 읽고 크기와 함께 되돌림
+     * Expected Effect: The window comes back with the same place and size after a restart
+     */
     /// 저장된 위치로 옮긴다. 정해 둔 곳이 없거나 그 모니터가 없으면 주 모니터 오른쪽 아래로 간다.
     fn place(&mut self) {
         let saved = self.state.position.map(|(x, y)| Shape { x, y, ..self.shape });
@@ -489,6 +530,11 @@ impl App {
         let _ = records::replace(&self.dir.join("state.txt"), &self.state.to_text());
     }
 
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: 끝내기 전에 마지막 기록을 연동 폴더에 올림
+     * Expected Effect: Other PCs see the latest time soon after this one is turned off
+     */
     /// 진행 중인 기록을 마무리한다.
     fn finish(&mut self) {
         let now = system::now();
@@ -576,6 +622,11 @@ fn keep_from(now: i64, config: &Config) -> i64 {
     day::week_start(now, system::utc_offset(), config.day_start_hour)
 }
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 제목 표시줄처럼 끌게 하던 방식을 버리고 마우스를 직접 처리
+ * Expected Effect: Dragging a corner resizes the window and dragging elsewhere moves it
+ */
 unsafe extern "system" fn window_proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_TIMER => {
@@ -737,6 +788,11 @@ fn data_dir() -> PathBuf {
     })
 }
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 업데이트와 파일 선택을 창을 만들기 전에 처리하고, 첫 실행 때 자동 시작 여부를 물음
+ * Expected Effect: Helper processes stay small, and new users can start the app with Windows right away
+ */
 fn main() {
     if update::command() {
         return;

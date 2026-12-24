@@ -1,4 +1,10 @@
-//! 측정에 필요한 Windows 상태를 읽는다. 읽은 앱 경로와 창 제목은 저장하지 않는다.
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 측정에 필요한 Windows 상태 읽기
+ *
+ * 읽은 앱 경로와 창 제목은 저장하지 않는다.
+ */
 
 use std::{
     mem::{size_of, zeroed},

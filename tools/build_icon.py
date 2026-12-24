@@ -1,4 +1,10 @@
-"""강아지 얼굴로 앱 아이콘(art/icon.ico)을 만든다: python tools/build_icon.py"""
+"""
+Date: 24DEC2026
+Author: Jung Minkyu
+Purpose: 강아지 얼굴로 앱 아이콘(art/icon.ico) 만들기
+
+사용법: python tools/build_icon.py
+"""
 import io
 import struct
 from pathlib import Path

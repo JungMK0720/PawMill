@@ -1,5 +1,9 @@
-"""초안 그림에서 앱이 쓸 캐릭터 시트를 만든다: python tools/build_characters.py
+"""
+Date: 24DEC2026
+Author: Jung Minkyu
+Purpose: 초안 그림에서 앱이 쓸 캐릭터 시트 만들기
 
+사용법: python tools/build_characters.py
 sprites.png: 128x128 프레임 8장을 가로로 놓은 시트
 순서: 달리기 4장, 걷기 2장, 앉기, 잠자기 (모두 오른쪽을 봄)
 """

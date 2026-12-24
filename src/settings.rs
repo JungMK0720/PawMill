@@ -1,4 +1,8 @@
-//! 설정 창
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 설정 창
+ */
 
 use crate::ui;
 use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};

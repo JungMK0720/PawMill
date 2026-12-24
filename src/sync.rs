@@ -1,7 +1,12 @@
-//! 여러 PC 연동. 사용자가 고른 폴더에 PC마다 파일 하나(`pc-번호.txt`)를 둔다.
-//!
-//! 원본은 언제나 내 PC의 기록이고 폴더에는 사본을 올린다. 다른 PC의 파일은 읽기만 하며,
-//! 읽은 내용은 내 PC의 `peers` 폴더에 남겨 폴더가 사라져도 합계가 줄지 않게 한다.
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 여러 PC의 기록 연동
+ *
+ * 사용자가 고른 폴더에 PC마다 파일 하나(`pc-번호.txt`)를 둔다.
+ * 원본은 언제나 내 PC의 기록이고 폴더에는 사본을 올린다. 다른 PC의 파일은 읽기만 하며,
+ * 읽은 내용은 내 PC의 `peers` 폴더에 남겨 폴더가 사라져도 합계가 줄지 않게 한다.
+ */
 
 use crate::records::{read_lines, replace, span_line, span_parse, union, Record, Span};
 use std::{

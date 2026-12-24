@@ -1,4 +1,10 @@
-//! 배포 파일 내려받기(WinHTTP). `--update`로 실행된 짧은 프로세스에서만 쓴다.
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 업데이트 파일 내려받기(WinHTTP)
+ *
+ * `--update`로 실행된 짧은 프로세스에서만 쓴다.
+ */
 
 use crate::{crypto::dll, system::wide};
 use std::{

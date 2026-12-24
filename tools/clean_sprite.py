@@ -1,4 +1,7 @@
-"""마젠타 배경의 확대된 픽셀아트를 원본 격자로 복원하고 배경을 제거한다.
+"""
+Date: 24DEC2026
+Author: Jung Minkyu
+Purpose: 마젠타 배경의 확대된 픽셀아트를 원본 격자로 복원하고 배경 지우기
 
 사용법: python clean_sprite.py 입력이미지 출력.png [--scale 4] [--colors 24] [--palette 기준.png]
 출력은 알파가 0 또는 255뿐이고, 색은 배경에 닿지 않은 픽셀에서 뽑은 팔레트만 쓴다.

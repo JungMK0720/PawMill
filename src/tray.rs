@@ -1,4 +1,8 @@
-//! 트레이 아이콘과 메뉴
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 트레이 아이콘과 메뉴
+ */
 
 use crate::{
     dex, settings, stats,
@@ -35,6 +39,11 @@ fn data(window: HWND) -> NOTIFYICONDATAW {
     d
 }
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: Windows가 줄이지 않도록 화면에 필요한 크기로 직접 만듦
+ * Expected Effect: The outline of the tray icon stays sharp at every display scale
+ */
 /// 앉아 있는 동물의 얼굴로 아이콘을 만든다.
 fn icon(app: &App) -> HICON {
     unsafe {
@@ -97,6 +106,11 @@ fn copy(to: &mut [u16], text: &str) {
     }
 }
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 크기를 배율 3단계에서 퍼센트로 바꾸고 화면에서 바꾸기, 처음 위치로를 추가
+ * Expected Effect: Users can pick a comfortable size and recover a misplaced window from the menu
+ */
 /// 메뉴를 띄우고 고른 일을 한다. 메뉴가 떠 있는 동안에도 측정은 계속되어야 하므로
 /// `with_app` 바깥에서 기다린다.
 pub fn menu(window: HWND) {

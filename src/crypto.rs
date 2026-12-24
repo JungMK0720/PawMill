@@ -1,4 +1,10 @@
-//! Windows 내장 암호 기능(CNG). 앱 본체에 올라가지 않도록 쓸 때만 불러온다.
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 업데이트 파일의 해시와 서명 확인
+ *
+ * Windows 내장 암호 기능(CNG)을 쓴다. 앱 본체에 올라가지 않도록 쓸 때만 불러온다.
+ */
 
 use std::{
     fs::File,

@@ -1,4 +1,10 @@
-//! 러닝머신과 동물을 그린다. 색은 0xAARRGGBB이고, 반투명한 곳은 알파를 곱해 둔 색이다.
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 러닝머신과 동물 그리기
+ *
+ * 색은 0xAARRGGBB이고, 반투명한 곳은 알파를 곱해 둔 색이다.
+ */
 
 use crate::tracker::Mood;
 
@@ -167,6 +173,11 @@ const DIGITS: [[&str; 7]; 10] = [
 ];
 const COLON: [&str; 7] = [".", "#", ".", ".", ".", "#", "."];
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 정수배뿐 아니라 임의의 크기로 그림
+ * Expected Effect: Pixel art keeps clean edges at every size from 75% to 400%
+ */
 /// 그림을 너비 `w`, 높이 `h`에 맞춰 `out`에 쓴다.
 pub fn draw(sheet: &Sheet, scene: &Scene, (w, h): (usize, usize), out: &mut [u32]) {
     let mut c = Canvas(vec![0; W * H]);

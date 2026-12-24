@@ -1,10 +1,21 @@
-//! 앱이 스스로 기억하는 값. 사용자가 고치는 설정(`rules`)과 달리 `state.txt`에 저장한다.
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 앱이 스스로 기억하는 값의 저장
+ *
+ * 사용자가 고치는 설정(`rules`)과 달리 `state.txt`에 저장한다.
+ */
 
 use crate::{
     friends::{self, Friend, FRIENDS},
     shape,
 };
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 배율 대신 퍼센트 크기를 저장하고, 지금까지 열린 동물 수를 따로 기억
+ * Expected Effect: Unlocked friends stay unlocked even after records are erased
+ */
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
     pub position: Option<(i32, i32)>,

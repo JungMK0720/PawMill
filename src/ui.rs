@@ -1,4 +1,10 @@
-//! 도감, 통계, 설정 창이 함께 쓰는 틀. 창은 열 때 만들고 닫으면 모두 해제한다.
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 도감, 통계, 설정 창이 함께 쓰는 틀
+ *
+ * 창은 열 때 만들고 닫으면 모두 해제한다.
+ */
 
 // 도감, 통계, 설정 창이 완성되면 지운다
 #![allow(dead_code)]
@@ -196,6 +202,11 @@ impl Painter {
     }
 }
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 배율이 다른 모니터로 옮기면 창 크기를 맞춤
+ * Expected Effect: Windows look the same size on every monitor
+ */
 /// 창마다 같은 처리. 직접 처리하지 않은 메시지를 넘긴다.
 pub fn default(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {

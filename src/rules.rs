@@ -1,4 +1,8 @@
-//! 설정 파일과 앱 분류.
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 설정 파일 읽기와 앱 분류
+ */
 
 use crate::records::Limits;
 use std::path::Path;
@@ -68,6 +72,11 @@ const BROWSERS: &[&str] = &[
     "applicationframehost.exe",
 ];
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 연동 폴더와 자동 업데이트 설정을 추가
+ * Expected Effect: Users can turn syncing and updates on or off in one file
+ */
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub limits: Limits,
