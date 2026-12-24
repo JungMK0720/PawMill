@@ -59,6 +59,12 @@ pub const TEXT: super::Table = &[
     ("Total work time {}", "累計作業時間 {}"),
     ("Artwork made with generative AI · CC BY 4.0", "イラストは生成 AI で制作 · CC BY 4.0"),
 
+    // 스킨 이름
+    ("Classic", "標準"),
+    ("Night", "夜"),
+    ("Blossom", "桜"),
+    ("Winter", "冬"),
+
     // 알림 창과 첫 실행 인사
     ("OK", "OK"),
     ("Cancel", "キャンセル"),
