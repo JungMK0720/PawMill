@@ -24,7 +24,11 @@ Track your workday automatically with no start or stop button. As your hours add
 
 ## Download
 
-Feature development is complete, and the first release is being prepared. There is no downloadable file yet, so for now you can follow [Build from source](#build-from-source).
+1. Open the **[latest release page](https://github.com/JungMK0720/PawMill/releases/latest)** and download `pawmill.exe`. It is a single file that needs no installation.
+2. Move the file to a folder you plan to keep it in, then run it. Auto-start remembers that location.
+3. The first time you run it, you may see a "Windows protected your PC" warning. The app does not have Windows code signing to verify the developer. If you downloaded the file from the page above, click `More info` → `Run anyway`.
+
+Note: New versions download automatically and apply the next time you run the app.
 
 ## Features
 
