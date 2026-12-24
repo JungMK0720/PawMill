@@ -7,21 +7,29 @@
 use crate::{
     friends::{Friend, FRIENDS},
     lang::{self, Lang},
+    skin::{Builtin, SKINS},
     trf,
     workout::Workout,
 };
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 스킨도 작업시간으로 열림
+ * Expected Effect: New skins are announced and shown as the next unlock like everything else
+ */
 /// 작업시간으로 열리는 것
 #[derive(Clone, Copy)]
 pub enum Prize {
     Friend(&'static Friend),
     Workout(Workout),
+    Skin(&'static Builtin),
 }
 
 impl Prize {
     /// 순서 없이 모두
     pub fn all() -> impl Iterator<Item = Prize> {
-        FRIENDS.iter().map(Prize::Friend).chain(Workout::ALL.into_iter().map(Prize::Workout))
+        let workouts = Workout::ALL.into_iter().map(Prize::Workout);
+        FRIENDS.iter().map(Prize::Friend).chain(workouts).chain(SKINS.iter().map(Prize::Skin))
     }
 
     /// `from`초보다 뒤, `to`초까지 열리는 것 가운데 가장 먼저 열리는 것
@@ -34,6 +42,7 @@ impl Prize {
         3600 * match self {
             Prize::Friend(f) => f.hours,
             Prize::Workout(w) => w.hours(),
+            Prize::Skin(s) => s.hours,
         }
     }
 
@@ -42,6 +51,7 @@ impl Prize {
         match self {
             Prize::Friend(f) => f.id,
             Prize::Workout(w) => w.id(),
+            Prize::Skin(s) => s.id,
         }
     }
 
@@ -49,6 +59,7 @@ impl Prize {
         match self {
             Prize::Friend(f) => f.name(),
             Prize::Workout(w) => w.name(),
+            Prize::Skin(s) => s.name(),
         }
     }
 
@@ -62,6 +73,9 @@ impl Prize {
             }
             Prize::Workout(_) => {
                 trf!("새 운동: {}\n도감에서 골라 보세요", "New workout: {}\nPick it in Friends", name)
+            }
+            Prize::Skin(_) => {
+                trf!("새 스킨: {}\n도감에서 골라 보세요", "New skin: {}\nPick it in Collection", name)
             }
         }
     }
