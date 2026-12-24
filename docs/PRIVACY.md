@@ -28,6 +28,8 @@
 - 맨 앞에 있는 앱의 실행 파일 경로(파일 위치)
 - 브라우저의 창 제목
 
+분류 규칙에 넣을 앱을 쉽게 고를 수 있게, 열려 있는 모든 창의 실행 파일 경로와 창 제목도 읽어 목록으로 보여 줍니다. 설정 창의 `앱 분류`에서 `실행 중인 앱에서 고르기`를 누를 때만 읽습니다. 메뉴를 닫으면 목록은 버리고, 읽은 정보는 전송하지 않습니다. 항목 하나를 골라 `추가`까지 눌러야 그 앱의 파일 이름이 설정에 저장됩니다. 다만 Microsoft Store 앱은 파일 이름으로 구분할 수 없어 대신 창 제목이 저장됩니다. 나머지는 저장하지 않습니다.
+
 어떤 키를 눌렀는지와 화면 내용은 읽지도 않습니다.
 
 ## 인터넷을 쓰는 때
@@ -84,6 +86,8 @@ To tell whether you are working, PawMill checks three things. It discards them r
 - Time of your last input
 - Executable file path of the app in front
 - Window title of your browser
+
+To help you pick an app for your rules, PawMill also reads the executable file path and window title of every open window and shows them in a list. This only happens when you click `Choose a running app…` under `App rules` in Settings. PawMill discards the list when you close the menu and does not send any of this information anywhere. It saves an app's file name to your settings only if you pick an item and click `Add`. For Microsoft Store apps, which cannot be told apart by file name, it saves the window title instead. Nothing else is saved.
 
 PawMill does not read which keys you press or what is on your screen.
 
