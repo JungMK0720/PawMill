@@ -129,6 +129,8 @@ const EM_LIMITTEXT: u32 = 0xC5;
 struct View {
     /// 화면에 보이는 설정 파일의 시각
     time: Option<SystemTime>,
+    /// 화면에 보이는 비교를 계산했을 때의 전체 작업시간(분)
+    total: i64,
     /// 목록에 보이는 규칙
     rules: Vec<Rule>,
     /// 고쳤지만 아직 저장하지 않은 칸의 번호. 없으면 0
@@ -557,13 +559,19 @@ fn draw(window: HWND, lp: LPARAM) {
 
 // 지금 값 보여주기
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 작업시간이 늘거나 통계 창에서 구간을 지워도 지난 7일 비교를 다시 계산
+ * Expected Effect: The comparison never shows old totals while the window stays open
+ */
 /// 화면을 앱이 지금 쓰는 값으로 맞춘다. `fresh`는 컨트롤을 막 만들었다는 뜻이다.
 fn refresh(window: HWND, fresh: bool) {
-    let time = with_app(|a| a.config_time).flatten();
+    let Some((time, total)) = with_app(|a| (a.config_time, a.total / 60)) else { return };
     let changed = with_view(|v| replace(&mut v.time, time) != time) == Some(true) || fresh;
+    let counted = with_view(|v| replace(&mut v.total, total) != total) == Some(true);
     match PAGE.get() {
         GENERAL => show_general(window),
-        TIME => show_time(window, fresh, changed),
+        TIME => show_time(window, fresh, changed || counted),
         RULES if changed => show_rules(window),
         DATA => show_data(window),
         _ => {}
