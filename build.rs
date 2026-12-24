@@ -76,6 +76,11 @@ fn icons(ico: &[u8]) -> (Vec<u8>, Vec<Vec<u8>>) {
     (group, images)
 }
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 실행 파일 속성의 저작권에 제작자 이름을 넣음
+ * Expected Effect: Users can see who made the app in the file properties
+ */
 /// 탐색기 속성과 작업 관리자에 보이는 이름과 버전
 fn version() -> Vec<u8> {
     let text = env::var("CARGO_PKG_VERSION").unwrap();
@@ -93,7 +98,7 @@ fn version() -> Vec<u8> {
     let strings = [
         string("FileDescription", "PawMill"),
         string("FileVersion", &text),
-        string("LegalCopyright", "GPL-3.0-only"),
+        string("LegalCopyright", "Copyright (c) 2026 Jung Minkyu, GPL-3.0-only"),
         string("OriginalFilename", "pawmill.exe"),
         string("ProductName", "PawMill"),
         string("ProductVersion", &text),
