@@ -182,6 +182,11 @@ pub fn guide(workout: Workout, frame: usize) -> Vec<u32> {
     (top..top + FRAME).flat_map(|y| c.0[y * W + left..][..FRAME].to_vec()).collect()
 }
 
+/*
+ * Fixed: 25DEC2026
+ * Purpose: 등산 풍경이 끊기지 않게 반복하고, 계단은 장면이 바뀔 때만 내려오게 함
+ * Expected Effect: Feet stay on the ground and on the steps while the animal moves
+ */
 /// 움직이는 동안의 그림과 기구. `run`이 아니면 같은 동작을 느리게 한다.
 fn motion(workout: Workout, run: bool, step: usize) -> (usize, usize) {
     /// 한 번 들었다 내리는 동안의 높이
@@ -190,13 +195,13 @@ fn motion(workout: Workout, run: bool, step: usize) -> (usize, usize) {
     match workout {
         Workout::Treadmill if run => (step % 4, step * 3 % 12),
         Workout::Treadmill => (WALK + step / 3 % 2, step % 12),
-        // 두 걸음에 비탈 24칸
-        Workout::Hike => (slow(2) / 2 % 4, slow(2) % 24),
+        // 두 걸음에 비탈 48칸
+        Workout::Hike => (slow(2) / 2 % 4, slow(2) % 12),
         Workout::Bike => (slow(3) % 4, slow(3) % 12),
-        // 두 장면에 계단 하나
+        // 두 장면에 계단 하나. 장면이 바뀔 때만 내려와야 발이 계단에서 떨어지지 않는다.
         Workout::Stairs => {
-            let down = if run { step * 3 } else { step };
-            (down / 6 % 4, down % 12)
+            let scene = step / if run { 2 } else { 6 };
+            (scene % 4, scene % 2 * 6)
         }
         Workout::PullUp | Workout::Deadlift => (REP[slow(2) % 16], REP[slow(2) % 16]),
     }

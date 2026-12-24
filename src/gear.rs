@@ -22,22 +22,27 @@ const HEAD: Point = (102, 112);
 /// 한 칸의 너비와 높이
 const STEP: Point = (24, 12);
 
-/// 바벨을 드는 높이. 바닥, 무릎, 허벅지, 다 섰을 때.
-const LIFT: [i32; 4] = [143, 134, 126, 118];
+/// 바벨을 드는 높이. 바닥에서 시작해 다 서면 팔을 편 채 허벅지 앞에 있다.
+const LIFT: [i32; 4] = [143, 137, 131, 126];
 
 /// 철봉의 높이
 const BAR: i32 = 62;
 
+/*
+ * Fixed: 25DEC2026
+ * Purpose: 칸을 위로 올려 어느 운동이든 머리를 같은 크기로 그릴 자리를 냄
+ * Expected Effect: An animal keeps the same head size in every workout, and long ears and horns fit
+ */
 /// 128x128 동물 그림의 왼쪽 위가 놓이는 자리. 쉴 때는 러닝머신과 같다.
 pub fn place(workout: Workout, frame: usize) -> Point {
     match workout {
         Workout::Treadmill => (0, 41),
-        Workout::Hike => (4, 36),
-        Workout::Bike => (12, 40),
-        Workout::Stairs => (8, 30),
+        Workout::Hike => (4, 32),
+        Workout::Bike => (12, 30),
+        Workout::Stairs => (8, 24),
         // 올라갈수록 위쪽을 담는다
-        Workout::PullUp => (12, [40, 33, 25, 18][frame % 4]),
-        Workout::Deadlift => (12, 40),
+        Workout::PullUp => (12, [40, 27, 14, 1][frame % 4]),
+        Workout::Deadlift => (12, 34),
     }
 }
 
@@ -88,9 +93,9 @@ fn tubes(c: &mut Canvas, tubes: &[(Point, Point)], t: i32, color: u32) {
 }
 
 /*
- * Fixed: 24DEC2026
- * Purpose: 7초마다 화면 한가운데의 나무가 한순간에 사라지던 것을 고침
- * Expected Effect: Trees and grass scroll past smoothly and the scene repeats without a jump
+ * Fixed: 25DEC2026
+ * Purpose: 7초마다 화면 한가운데의 나무가 한순간에 사라지던 것을 고치고, 땅을 두 배 빠르게 흘려 발걸음에 맞춤
+ * Expected Effect: Trees and grass scroll past smoothly and the feet no longer slide on the slope
  */
 fn hike(c: &mut Canvas, p: &Paint, phase: i32, rest: bool) {
     // 땅의 높이. 걸을 때는 3칸에 1칸씩 오른다.
@@ -108,7 +113,7 @@ fn hike(c: &mut Canvas, p: &Paint, phase: i32, rest: bool) {
         }
     }
     // 걸으면 비탈을 따라 뒤로 간다. 왼쪽으로 다 나간 나무는 오른쪽에서 다시 들어온다.
-    for x in (if rest { 126 } else { 54 - phase * 3 % 72 }..166).step_by(72) {
+    for x in (if rest { 126 } else { 54 - phase * 6 % 72 }..166).step_by(72) {
         pine(c, p, x, ground(x) + 2);
     }
     for x in 2..150 {
@@ -121,7 +126,7 @@ fn hike(c: &mut Canvas, p: &Paint, phase: i32, rest: bool) {
     }
     // 풀과 돌
     for i in 0..7 {
-        let x = i * 24 + 24 - if rest { 0 } else { phase * 3 % 24 };
+        let x = i * 24 + 24 - if rest { 0 } else { phase * 6 % 24 };
         if (5..146).contains(&x) {
             let y = ground(x);
             c.rect(x, y - 2, x + 1, y + 1, LINE);
