@@ -32,8 +32,8 @@ pub fn default_config() -> String {
             "Lines that start with '#' are notes."
         ),
         tr!(
-            "화면 언어(auto/ko/en). auto는 Windows 표시 언어를 따릅니다.",
-            "Display language (auto/ko/en). auto follows the Windows display language."
+            "화면 언어(auto/ko/en/ja/zh). auto는 Windows 표시 언어를 따릅니다.",
+            "Display language (auto/ko/en/ja/zh). auto follows the Windows display language."
         ),
         tr!(
             "입력이 없어도 작업으로 인정하는 시간(분)",
@@ -407,6 +407,7 @@ mod tests {
     #[test]
     fn language_follows_windows_unless_chosen() {
         assert_eq!(Config::default().language, Language::Auto);
+        assert_eq!(Config::parse("language = ja").language, Language::Only(Lang::Japanese));
         assert_eq!(Config::parse("language = EN").language, Language::Only(Lang::English));
         assert_eq!(Config::parse("language = ko\nlanguage = 한국어").language, Language::Only(Lang::Korean));
     }

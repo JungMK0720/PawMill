@@ -36,11 +36,38 @@ impl Lang {
 
     /// Windows 표시 언어의 번호(LANGID)에 맞는 언어
     pub fn from_windows(id: u16) -> Lang {
-        if id & 0x3FF == 0x12 {
-            Lang::Korean
-        } else {
-            Lang::English
+        match (id & 0x3FF, id) {
+            (0x12, _) => Lang::Korean,
+            (0x11, _) => Lang::Japanese,
+            // 간체를 쓰는 중국과 싱가포르. 번체를 쓰는 대만, 홍콩, 마카오는 영어로 보여준다.
+            (_, 0x0004 | 0x0804 | 0x1004) => Lang::Chinese,
+            _ => Lang::English,
         }
+    }
+
+    /// 설정 파일에 적는 이름
+    fn id(self) -> &'static str {
+        match self {
+            Lang::Korean => "ko",
+            Lang::English => "en",
+            Lang::Japanese => "ja",
+            Lang::Chinese => "zh",
+        }
+    }
+
+    /// 언어 고르기에 보이는 이름. 어느 화면에서든 찾을 수 있게 그 언어로 적는다.
+    pub fn title(self) -> &'static str {
+        match self {
+            Lang::Korean => "한국어",
+            Lang::English => "English",
+            Lang::Japanese => "日本語",
+            Lang::Chinese => "简体中文",
+        }
+    }
+
+    /// 원어민의 확인을 아직 받지 못한 번역인지
+    pub fn on_trial(self) -> bool {
+        matches!(self, Lang::Japanese | Lang::Chinese)
     }
 
     /// 화면에 쓰는 글꼴. 맑은 고딕은 `\`를 원화 기호로 그리므로 한국어에만 쓴다.
@@ -73,21 +100,16 @@ pub enum Language {
 
 impl Language {
     pub fn parse(text: &str) -> Option<Language> {
-        Some(match text {
-            "auto" => Language::Auto,
-            "ko" => Language::Only(Lang::Korean),
-            "en" => Language::Only(Lang::English),
-            _ => return None,
-        })
+        match text {
+            "auto" => Some(Language::Auto),
+            _ => Lang::ALL.into_iter().find(|l| l.id() == text).map(Language::Only),
+        }
     }
 
     pub fn id(self) -> &'static str {
         match self {
             Language::Auto => "auto",
-            Language::Only(Lang::Korean) => "ko",
-            Language::Only(Lang::English) => "en",
-            Language::Only(Lang::Japanese) => "ja",
-            Language::Only(Lang::Chinese) => "zh",
+            Language::Only(lang) => lang.id(),
         }
     }
 
@@ -191,16 +213,27 @@ mod tests {
     // 다른 테스트가 한국어 문구를 확인하므로 여기서 `set`을 부르지 않는다
     #[test]
     fn follows_windows_unless_chosen() {
-        assert_eq!(Language::Auto.resolve(Lang::from_windows(0x0412)), Lang::Korean);
-        assert_eq!(Language::Auto.resolve(Lang::from_windows(0x0409)), Lang::English);
+        let auto = |ids: &[u16], lang| {
+            assert!(ids.iter().all(|&id| Language::Auto.resolve(Lang::from_windows(id)) == lang), "{lang:?}");
+        };
+        auto(&[0x0412], Lang::Korean);
+        auto(&[0x0411], Lang::Japanese);
+        // 중국, 싱가포르
+        auto(&[0x0804, 0x1004], Lang::Chinese);
+        // 미국, 대만, 홍콩, 마카오, 프랑스
+        auto(&[0x0409, 0x0404, 0x0C04, 0x1404, 0x040C], Lang::English);
         assert_eq!(Language::Only(Lang::English).resolve(Lang::Korean), Lang::English);
     }
 
     #[test]
     fn names_in_the_config_file() {
-        for l in [Language::Auto, Language::Only(Lang::Korean), Language::Only(Lang::English)] {
-            assert_eq!(Language::parse(l.id()), Some(l));
+        // 1.0.0에서 쓰던 auto, ko, en은 바꾸면 안 된다
+        let names = ["ko", "en", "ja", "zh"];
+        for (name, lang) in names.into_iter().zip(Lang::ALL) {
+            assert_eq!(Language::parse(name), Some(Language::Only(lang)));
+            assert_eq!(Language::Only(lang).id(), name);
         }
+        assert_eq!(Language::parse(Language::Auto.id()), Some(Language::Auto));
         assert_eq!(Language::parse("fr"), None);
         assert!(Lang::ALL.iter().enumerate().all(|(i, &l)| l as usize == i));
     }

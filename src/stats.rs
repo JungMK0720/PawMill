@@ -539,9 +539,9 @@ unsafe fn create(window: HWND) {
     label(tr!("작업한 구간", "Sessions"), (0, 0, 0, 0));
     let style = (LBS_NOTIFY | LBS_USETABSTOPS | LBS_NOINTEGRALHEIGHT) as u32;
     ui::child(window, "LISTBOX", "", style | WS_TABSTOP | WS_VSCROLL, LIST, (24, 418, 300, 184));
-    label(tr!("시작", "Start"), (348, 464, 64, 18));
+    label(tr!("시작", "Start"), (348, 464, 64, 20));
     input(START, (348, 484, 64, 24));
-    label(tr!("끝", "End"), (428, 464, 64, 18));
+    label(tr!("끝", "End"), (428, 464, 64, 20));
     input(END, (428, 484, 64, 24));
     button(tr!("지우기", "Delete"), ERASE, (508, 483, 108, 26));
     button(tr!("CSV 내보내기…", "Export CSV…"), EXPORT, (508, 576, 108, 26));
