@@ -216,7 +216,7 @@ impl Rule {
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 연동 폴더, 자동 업데이트, 핫키 설정을 추가하고 분류 규칙을 목록 하나로 모음
+ * Purpose: 연동 폴더, 자동 업데이트, 핫키, 모두 열기 설정을 추가하고 분류 규칙을 목록 하나로 모음
  * Expected Effect: Users can change syncing, updates, and the hotkey in one file, and mix any category with any rule
  */
 #[derive(Clone, Debug, PartialEq)]
@@ -229,6 +229,8 @@ pub struct Config {
     pub auto_update: bool,
     /// 러닝머신을 감추고 보이는 핫키. 없으면 꺼짐
     pub hotkey: Option<Hotkey>,
+    /// 잠긴 것까지 모두 고를 수 있게 한다. 만들고 확인하는 사람을 위한 것이라 설정 창에는 없다.
+    pub unlock_all: bool,
     /// 비교하기 쉽게 소문자로 바꿔 둔다
     rules: Vec<Rule>,
 }
@@ -254,6 +256,7 @@ impl Config {
             sync_folder: String::new(),
             auto_update: true,
             hotkey: Some(Hotkey::DEFAULT),
+            unlock_all: false,
             rules: vec![],
         };
         for (key, value) in text.lines().filter_map(entry) {
@@ -283,6 +286,7 @@ impl Config {
                 },
                 "hotkey" if value.is_empty() => c.hotkey = None,
                 "hotkey" => c.hotkey = Hotkey::parse(value).or(c.hotkey),
+                "unlock_all" => c.unlock_all = lower == "on",
                 _ => c.rules.extend(Rule::parse(key, &lower)),
             }
         }
@@ -433,6 +437,13 @@ mod tests {
         assert!(Config::default().auto_update && Config::parse("").auto_update);
         assert!(!Config::parse("auto_update = OFF").auto_update);
         assert!(!Config::parse("auto_update = off\nauto_update = maybe").auto_update);
+    }
+
+    #[test]
+    fn everything_stays_locked_unless_asked() {
+        assert!(!Config::default().unlock_all && !Config::parse("unlock_all = ").unlock_all);
+        assert!(Config::parse("unlock_all = ON").unlock_all);
+        assert!(!Config::parse("unlock_all = on\nunlock_all = off").unlock_all);
     }
 
     #[test]
