@@ -1,0 +1,5 @@
+//! 화면과 관계없는 측정 규칙. Windows API를 쓰지 않아 어디서나 시험할 수 있다.
+pub mod day;
+pub mod records;
+pub mod rules;
+pub mod tracker;

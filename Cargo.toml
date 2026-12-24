@@ -1,0 +1,17 @@
+[package]
+name = "pawmill"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "클릭 없이 하루 작업시간을 재는 작은 Windows 앱"
+repository = "https://github.com/JungMK0720/PawMill"
+
+[workspace]
+exclude = ["prototype"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
