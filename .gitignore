@@ -1,0 +1,9 @@
+target/
+__pycache__/
+# 용량이 큰 원본 그림
+art/drafts/
+art/refs/
+# 비밀 값
+.env
+*.key
+*.pem
