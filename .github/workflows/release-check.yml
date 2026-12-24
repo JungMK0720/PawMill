@@ -1,0 +1,29 @@
+# Date: 24DEC2026
+# Author: Jung Minkyu
+# Purpose: 릴리스를 공개하면 올라간 파일을 다시 받아 버전, 해시, 서명을 확인
+#
+# 비밀 키는 GitHub에 두지 않는다. 서명은 저장소 주인의 PC에서만 한다.
+
+name: Release check
+
+on:
+  release:
+    types: [released]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+      - run: gh release download "$TAG" --dir release
+      - run: python3 tools/check_release.py release "$TAG"

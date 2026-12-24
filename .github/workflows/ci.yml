@@ -1,0 +1,59 @@
+# Date: 24DEC2026
+# Author: Jung Minkyu
+# Purpose: PR과 병합마다 형식, 실수, 테스트, 배포 빌드를 자동으로 검사
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+# 같은 PR에 새로 올리면 앞의 검사는 멈춘다
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # 배포 파일을 만드는 도구와 같은 버전
+  RUSTUP_TOOLCHAIN: 1.100.1-x86_64-pc-windows-gnu
+
+jobs:
+  # `main` 보호 규칙이 아래 세 이름(lint, test, build)을 확인한다. 이름을 바꾸면 규칙도 바꾼다.
+  lint:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component rustfmt,clippy
+      - name: 형식 / Format
+        run: cargo fmt --check
+      - name: 실수하기 쉬운 코드 / Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+      - run: cargo test --locked
+
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+      - run: cargo build --locked --release
+      - name: 파일 크기 / File size
+        run: (Get-Item target/release/pawmill.exe).Length
