@@ -14,7 +14,7 @@
 | 캐릭터 보태기 | [docs/CHARACTERS.md](docs/CHARACTERS.md)를 보고 PR(고친 내용을 합쳐 달라는 요청)을 보내세요. 코드가 어렵다면 위 이슈 페이지에서 `캐릭터 보내기` 양식에 그림만 올리셔도 됩니다. |
 | 오타, 번역, 작은 버그 고치기 | 이슈를 열지 않고 바로 PR을 보내세요. |
 | 새 기능, 화면 변경, 새 라이브러리 | 먼저 이슈에서 이야기를 나눈 뒤 PR을 보내세요. |
-| 보안 문제 | 공개 이슈에 자세한 내용을 적지 말고 "보안 문제를 알리고 싶다"고만 남겨 주세요. 비공개로 이야기할 방법을 알려 드립니다. |
+| 보안 문제 | 공개 이슈에는 적지 말고 [비공개 신고 양식](https://github.com/JungMK0720/PawMill/security/advisories/new)으로 보내 주세요. 저장소 주인만 볼 수 있습니다. |
 
 한 사람이 관리하는 프로젝트라 답이 며칠 늦을 수 있습니다.
 
@@ -31,7 +31,7 @@
 
 1. 저장소를 포크(내 계정으로 복사)한 뒤 `develop`에서 따로 작업할 브랜치를 만드세요. PR도 `develop`으로 보내 주세요. `main`에는 배포할 버전만 담습니다.
 2. PR 하나에 한 가지 변경만 담으세요.
-3. 보내기 전에 아래 세 명령이 모두 통과해야 합니다. 아직 자동 검사가 없으므로 직접 실행해 주세요.
+3. PR을 보내면 GitHub가 아래 세 명령과 배포 빌드를 자동으로 검사합니다. 처음 참여하는 분의 PR은 저장소 주인이 검사 시작을 눌러야 실행됩니다. 미리 직접 실행해 보면 문제를 빨리 고칠 수 있습니다.
    ```
    cargo fmt --check
    cargo clippy --all-targets -- -D warnings
@@ -93,7 +93,7 @@ First-time contributors are welcome. Skim the short rules below before you start
 | Add a character | Follow [docs/CHARACTERS.md](docs/CHARACTERS.md#adding-a-character) and open a pull request (PR). If you don't code, upload just your image with the `Share a character` form on the issue page above. |
 | Fix typos, translations, or small bugs | Open a PR directly. No issue needed. |
 | Add a feature, change the UI, or add a library | Open an issue to talk it over before you open a PR. |
-| Report a security issue | Do not post details publicly. Open an issue that only says you want to report a security issue, and we will share a private way to talk. |
+| Report a security issue | Do not post details in a public issue. Use the [private report form](https://github.com/JungMK0720/PawMill/security/advisories/new) instead. Only the repository owner can see your report. |
 
 One person maintains PawMill, so replies may take a few days.
 
@@ -110,7 +110,7 @@ Keeping memory usage low and collecting no personal data are our top priorities.
 
 1. Fork the repository, create a new branch from `develop`, and open your PR against `develop`. Only release versions live on `main`.
 2. Keep each PR to one change.
-3. Make sure all three checks pass before you submit. We don't have automated checks yet, so run them yourself:
+3. When you submit a PR, GitHub automatically runs the three commands below and the release build. For a first-time contributor's PR, the repository owner must start the checks. Run the commands yourself first to fix issues faster:
    ```
    cargo fmt --check
    cargo clippy --all-targets -- -D warnings
