@@ -4,12 +4,15 @@
 #[cfg(not(windows))]
 compile_error!("Windows에서만 실행됩니다");
 
+mod crypto;
 mod dex;
+mod http;
 mod settings;
 mod stats;
 mod system;
 mod tray;
 mod ui;
+mod update;
 
 use pawmill::{
     day, friends,
@@ -41,7 +44,7 @@ const QUIT: usize = 3;
 const HOTKEY: i32 = 1;
 /// 두 번째로 실행된 앱이 먼저 실행된 앱에 보내는 신호
 const WM_SHOW_AGAIN: u32 = WM_APP + 1;
-const CLASS: &str = "PawMillWindow";
+const CLASS: &str = if update::TEST { "PawMillUpdateTestWindow" } else { "PawMillWindow" };
 
 /// 화면에 올릴 그림이 담긴 비트맵
 struct Surface {
@@ -196,6 +199,7 @@ impl App {
         self.mood = self.tracker.mood(now, &self.config.limits);
         self.count(now);
         self.tray_update();
+        update::tick(self.ticks, self.config.auto_update);
         if self.notice.as_ref().is_some_and(|(_, until)| self.ticks >= *until) {
             self.notice = None;
         }
@@ -372,6 +376,7 @@ impl App {
             self.store.add(done);
         }
         let _ = self.store.save_live(&[]);
+        update::end();
     }
 }
 
@@ -467,7 +472,7 @@ struct Options {
 
 fn options() -> Options {
     let mut o = Options { data: None, exit_after: 0, scale: None };
-    let mut args = std::env::args().skip(1);
+    let mut args = update::args().map(|a| a.to_string_lossy().into_owned());
     while let (Some(name), Some(value)) = (args.next(), args.next()) {
         match name.as_str() {
             "--data" => o.data = Some(value.into()),
@@ -488,12 +493,15 @@ fn data_dir() -> PathBuf {
 }
 
 fn main() {
+    if update::command() {
+        return;
+    }
     let options = options();
     let testing = options.data.is_some();
     let class = wide(CLASS);
     unsafe {
-        if !testing {
-            CreateMutexW(null(), 0, wide("Local\\PawMill").as_ptr());
+        if !testing || update::TEST {
+            CreateMutexW(null(), 0, wide(update::APP_LOCK).as_ptr());
             if GetLastError() == ERROR_ALREADY_EXISTS {
                 PostMessageW(FindWindowW(class.as_ptr(), null()), WM_SHOW_AGAIN, 0, 0);
                 return;
@@ -503,6 +511,9 @@ fn main() {
     }
 
     let dir = options.data.unwrap_or_else(data_dir);
+    if (!testing || update::TEST) && update::begin(&dir) {
+        return;
+    }
     let config_path = dir.join("config.txt");
     if let Err(e) = fs::create_dir_all(&dir) {
         fail(&format!("기록 폴더를 만들 수 없습니다.\n{}\n{e}", dir.display()));
