@@ -2,6 +2,13 @@
 
 <p align="center">A free, open-source Windows app that automatically tracks how many hours you work on your PC each day.</p>
 
+<p align="center">
+  <a href="https://github.com/JungMK0720/PawMill/releases"><img src="https://img.shields.io/github/v/release/JungMK0720/PawMill?label=version&color=1F8A84" alt="Latest version"></a>
+  <img src="https://img.shields.io/badge/Windows-11-5B4A6B" alt="Windows 11">
+  <img src="https://img.shields.io/badge/memory-about_2_MB-1F8A84" alt="About 2 MB of memory">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-E8A33D" alt="GPL-3.0"></a>
+</p>
+
 <p align="center"><a href="README.md">한국어</a> · English</p>
 
 <p align="center">
@@ -17,7 +24,11 @@ Track your workday automatically with no start or stop button. As your hours add
 
 ## Download
 
-Feature development is complete, and the first release is being prepared. There is no downloadable file yet, so for now you can follow [Build from source](#build-from-source).
+1. Open the **[latest release page](https://github.com/JungMK0720/PawMill/releases/latest)** and download `pawmill.exe`. It is a single file that needs no installation.
+2. Move the file to a folder you plan to keep it in, then run it. Auto-start remembers that location.
+3. The first time you run it, you may see a "Windows protected your PC" warning. The app does not have Windows code signing to verify the developer. If you downloaded the file from the page above, click `More info` → `Run anyway`.
+
+Note: New versions download automatically and apply the next time you run the app.
 
 ## Features
 

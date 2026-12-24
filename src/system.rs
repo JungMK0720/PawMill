@@ -13,6 +13,7 @@ use std::{
 use windows_sys::Win32::{
     Foundation::*,
     Globalization::GetUserDefaultUILanguage,
+    Graphics::Gdi::*,
     System::{Registry::*, SystemInformation::*, Threading::*, Time::SystemTimeToTzSpecificLocalTime},
     UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
 };
@@ -69,13 +70,47 @@ pub fn key_down(key: u16) -> bool {
     unsafe { GetAsyncKeyState(key as i32) < 0 }
 }
 
-/// 전체 화면 앱이나 발표가 떠 있는지
-pub fn fullscreen() -> bool {
+/*
+ * Fixed: 24DEC2026
+ * Purpose: Windows의 전체 화면 상태는 주 모니터만 알려주므로 러닝머신이 있는 모니터를 직접 확인
+ * Expected Effect: The treadmill hides on any monitor, and stays visible when another monitor is full screen
+ */
+/// `window`가 있는 모니터를 전체 화면 앱이나 발표가 덮고 있는지
+pub fn fullscreen(window: HWND) -> bool {
     unsafe {
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..zeroed() };
+        if GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mut info) == 0 {
+            return false;
+        }
         let mut s = 0;
-        SHQueryUserNotificationState(&mut s) == S_OK
-            && matches!(s, QUNS_BUSY | QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_PRESENTATION_MODE)
+        if SHQueryUserNotificationState(&mut s) == S_OK {
+            let primary = info.dwFlags & MONITORINFOF_PRIMARY != 0;
+            if s == QUNS_PRESENTATION_MODE || primary && matches!(s, QUNS_BUSY | QUNS_RUNNING_D3D_FULL_SCREEN)
+            {
+                return true;
+            }
+        }
+        // 러닝머신은 클릭이 통과하는 창이라 그 아래 창이 나온다.
+        // 다른 모니터에서 일하는 동안에도 알 수 있도록 활성 창은 보지 않는다.
+        let mut r: RECT = zeroed();
+        GetWindowRect(window, &mut r);
+        let center = POINT { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+        let below = GetAncestor(WindowFromPoint(center), GA_ROOT);
+        if below.is_null() || below == window || GetWindowRect(below, &mut r) == 0 {
+            return false;
+        }
+        let m = info.rcMonitor;
+        let covers = r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
+        // 최대화한 창에는 제목 표시줄이 있다. 바탕 화면도 모니터 전체를 덮는다.
+        let titled = GetWindowLongW(below, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION;
+        covers && !titled && !is_desktop(below)
     }
+}
+
+fn is_desktop(window: HWND) -> bool {
+    let mut name = [0u16; 16];
+    let n = unsafe { GetClassNameW(window, name.as_mut_ptr(), name.len() as i32) } as usize;
+    ["Progman", "WorkerW"].iter().any(|d| d.encode_utf16().eq(name[..n].iter().copied()))
 }
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";

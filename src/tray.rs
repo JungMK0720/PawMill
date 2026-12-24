@@ -5,11 +5,11 @@
  */
 
 use crate::{
-    dex, settings, stats,
+    dex, dialog, settings, stats,
     system::{self, wide},
     with_app, App,
 };
-use pawmill::{day, lang, render, tr, trf};
+use pawmill::{day, render, tr, trf};
 use std::{
     mem::{size_of, zeroed},
     ptr::{null, null_mut},
@@ -180,8 +180,7 @@ pub fn menu(window: HWND) {
             if !system::set_autostart(!autostart) {
                 let text =
                     tr!("자동 실행 설정을 바꾸지 못했습니다.", "Could not change the startup setting.");
-                let (text, title) = (wide(text), wide(lang::name()));
-                unsafe { MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), MB_ICONWARNING) };
+                dialog::alert(null_mut(), text);
             }
         }
         EXIT => {

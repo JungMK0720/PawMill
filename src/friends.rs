@@ -36,11 +36,11 @@ macro_rules! friend {
 
 /// 해금되는 순서대로 적는다. 한 줄은 (이름표, 한국어 이름, 영어 이름, 해금 시간, 제작자)다.
 pub static FRIENDS: &[Friend] = &[
-    friend!("dog", "강아지", "Dog", 0, "JungMK0720"),
-    friend!("rabbit", "토끼", "Rabbit", 10, "JungMK0720"),
-    friend!("pig", "돼지", "Pig", 30, "JungMK0720"),
-    friend!("chicken", "닭", "Chicken", 100, "JungMK0720"),
-    friend!("cow", "소", "Cow", 300, "JungMK0720"),
+    friend!("dog", "강아지", "Dog", 0, "Jung Minkyu"),
+    friend!("rabbit", "토끼", "Rabbit", 10, "Jung Minkyu"),
+    friend!("pig", "돼지", "Pig", 30, "Jung Minkyu"),
+    friend!("chicken", "닭", "Chicken", 100, "Jung Minkyu"),
+    friend!("cow", "소", "Cow", 300, "Jung Minkyu"),
 ];
 
 impl Friend {

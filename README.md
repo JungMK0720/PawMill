@@ -2,6 +2,13 @@
 
 <p align="center">하루에 PC로 몇 시간 작업했는지 자동으로 재는 무료 오픈소스 Windows 앱입니다.</p>
 
+<p align="center">
+  <a href="https://github.com/JungMK0720/PawMill/releases"><img src="https://img.shields.io/github/v/release/JungMK0720/PawMill?label=버전&color=1F8A84" alt="최신 버전"></a>
+  <img src="https://img.shields.io/badge/Windows-11-5B4A6B" alt="Windows 11">
+  <img src="https://img.shields.io/badge/메모리-약_2MB-1F8A84" alt="메모리 약 2MB">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/라이선스-GPL--3.0-E8A33D" alt="GPL-3.0"></a>
+</p>
+
 <p align="center">한국어 · <a href="README.en.md">English</a></p>
 
 <p align="center">
@@ -17,7 +24,11 @@
 
 ## 내려받기
 
-기능 개발을 마치고 첫 배포를 준비하고 있습니다. 아직 내려받을 수 있는 파일은 없으며, 지금은 [직접 빌드하기](#직접-빌드하기)로 쓰실 수 있습니다.
+1. [최신 버전 페이지](https://github.com/JungMK0720/PawMill/releases/latest)를 열어 `pawmill.exe` 파일 하나만 받으세요. 따로 설치할 필요는 없습니다.
+2. 계속 보관할 폴더로 파일을 옮긴 뒤 실행하세요. 자동 시작 기능이 이 위치를 기억합니다.
+3. 처음 실행할 때 "Windows의 PC 보호" 경고가 나올 수 있습니다. 개발자를 확인하는 Windows용 코드 서명이 없기 때문입니다. 위 페이지에서 받은 파일이 맞다면 `추가 정보` → `실행`을 순서대로 누르세요.
+
+참고: 새 버전을 자동으로 내려받아 다음에 실행할 때 적용합니다.
 
 ## 특징
 

@@ -24,7 +24,7 @@ body:
     attributes:
       label: 버전 / Version
       description: 앱 버전은 설정의 정보에서 볼 수 있습니다. / Find the app version in the About section of Settings.
-      placeholder: PawMill 0.1.0, Windows 11 24H2
+      placeholder: PawMill 1.0.0, Windows 11 24H2
     validations:
       required: true
   - type: textarea

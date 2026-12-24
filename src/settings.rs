@@ -8,7 +8,7 @@
  */
 
 use crate::{
-    pick, system,
+    dialog, pick, system,
     ui::{self, Area},
     update, with_app, App,
 };
@@ -758,7 +758,10 @@ fn saved(window: HWND, result: io::Result<()>) -> bool {
         }
         _ => e.to_string(),
     };
-    ui::alert(window, &trf!("설정을 저장하지 못했습니다.\n\n{why}", "Couldn't save the setting.\n\n{why}"));
+    dialog::alert(
+        window,
+        &trf!("설정을 저장하지 못했습니다.\n\n{why}", "Couldn't save the setting.\n\n{why}"),
+    );
     false
 }
 
@@ -944,7 +947,7 @@ fn pick_sync_folder(window: HWND) {
             "이 PC의 기록이 있는 폴더는 고를 수 없습니다. OneDrive처럼 PC끼리 동기화되는 폴더를 골라 주세요.",
             "This folder already holds this PC's records. Choose one that syncs between your PCs, such as OneDrive."
         );
-        return ui::alert(window, text);
+        return dialog::alert(window, text);
     }
     save(window, "sync_folder", &folder.to_string_lossy());
 }
@@ -965,9 +968,10 @@ fn export(window: HWND, csv: bool) {
             &trf!("저장했습니다: {}", "Saved: {}", path.file_name().unwrap_or_default().to_string_lossy()),
             false,
         ),
-        Some(Err(e)) => {
-            ui::alert(window, &trf!("파일을 저장하지 못했습니다.\n\n{e}", "Couldn't save the file.\n\n{e}"))
-        }
+        Some(Err(e)) => dialog::alert(
+            window,
+            &trf!("파일을 저장하지 못했습니다.\n\n{e}", "Couldn't save the file.\n\n{e}"),
+        ),
         None => {}
     }
 }
@@ -980,7 +984,7 @@ fn restore(window: HWND) {
         "이 백업을 지금 기록과 합칠까요?\n\n백업에 있는 작업시간을 더하고, 겹치는 시간은 한 번만 셉니다. 지금이든 백업에서든 한 번 지운 시간은 기록에서 빠집니다. 합친 뒤에는 되돌릴 수 없습니다.",
         "Merge this backup into your current records?\n\nWork time in the backup is added, and overlapping time is counted once. Time you've deleted, either here or before the backup was made, is left out. This can't be undone."
     );
-    if !ui::confirm(window, ask) {
+    if !dialog::confirm(window, ask, tr!("합치기", "Merge")) {
         return;
     }
     match with_app(|a| a.import_backup(&path)) {
@@ -993,7 +997,7 @@ fn restore(window: HWND) {
         Some(Ok(n)) => {
             tell(window, DATA_NOTE, &trf!("백업에서 기록 {n}개를 더했습니다.", "Records added: {n}"), false)
         }
-        Some(Err(e)) => ui::alert(
+        Some(Err(e)) => dialog::alert(
             window,
             &trf!(
                 "백업을 불러오지 못했습니다. 지금 기록은 그대로입니다.\n\n{e}",
@@ -1017,14 +1021,14 @@ fn erase(window: HWND) {
             "Delete all of your work records?\n\nWork time and statistics on this PC will be deleted. This can't be undone. Friends you've unlocked and your settings will stay.\n\nIf you might need them later, save a backup first."
         )
     };
-    if !ui::confirm(window, ask) {
+    if !dialog::confirm(window, ask, tr!("모두 지우기", "Delete all")) {
         return;
     }
     match with_app(App::clear_all) {
         Some(Ok(())) => {
             tell(window, DATA_NOTE, tr!("기록을 모두 지웠습니다.", "All records were deleted."), false)
         }
-        Some(Err(e)) => ui::alert(
+        Some(Err(e)) => dialog::alert(
             window,
             &trf!(
                 "지우지 못했습니다. 기록은 그대로입니다.\n\n{e}",
@@ -1041,7 +1045,7 @@ fn explore(window: HWND, target: &Path) {
     let explorer = Path::new(&env::var_os("windir").unwrap_or_default()).join("explorer.exe");
     // 따옴표가 없으면 탐색기는 쉼표에서 경로를 나눈다
     if let Err(e) = Command::new(explorer).raw_arg(format!("\"{}\"", target.display())).spawn() {
-        ui::alert(window, &trf!("열지 못했습니다.\n\n{e}", "Couldn't open it.\n\n{e}"));
+        dialog::alert(window, &trf!("열지 못했습니다.\n\n{e}", "Couldn't open it.\n\n{e}"));
     }
 }
 
@@ -1124,7 +1128,7 @@ fn click(window: HWND, id: i32) {
             if !system::set_autostart(on()) {
                 let text =
                     tr!("자동 실행 설정을 바꾸지 못했습니다.", "Could not change the startup setting.");
-                ui::alert(window, text);
+                dialog::alert(window, text);
             }
             refresh(window, false);
         }

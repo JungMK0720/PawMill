@@ -12,6 +12,7 @@ compile_error!("Windows에서만 실행됩니다");
 
 mod crypto;
 mod dex;
+mod dialog;
 mod http;
 mod pick;
 mod settings;
@@ -268,7 +269,7 @@ impl App {
         }
         self.tray_update();
 
-        let covered = system::fullscreen() && !self.movable;
+        let covered = !self.movable && system::fullscreen(self.window);
         if covered != self.covered {
             self.covered = covered;
             self.apply_visibility();
@@ -899,7 +900,7 @@ fn data_dir() -> PathBuf {
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 업데이트와 파일 선택을 창을 만들기 전에 처리하고, 첫 실행 때 자동 시작을 묻고, 그림 미리보기와 설정한 핫키 등록을 추가. 묻는 동안 앱을 끝내면 자동 시작을 켜지 않음
+ * Purpose: 업데이트와 파일 선택을 창을 만들기 전에 처리하고, 첫 실행 때 자동 시작을 묻고, 그림 미리보기와 설정한 핫키 등록을 추가. 첫 실행 질문은 강아지가 인사하는 창으로 바꿈
  * Expected Effect: Helper processes stay small, new users can start the app with Windows only if they say yes, artists can check their work without installing Rust, and any hotkey works
  */
 fn main() {
@@ -1059,27 +1060,13 @@ fn main() {
         });
         WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
 
-        if first_run && !testing {
-            let text = wide(tr!(
-                "Windows를 켤 때 총총도 함께 시작할까요?\n\n매번 직접 켜지 않아도 작업시간을 잴 수 있습니다.\n나중에 트레이 메뉴에서 바꿀 수 있습니다.",
-                "Start PawMill when Windows starts?\n\nIt will count your work time without you opening it.\nYou can change this later from the tray menu."
-            ));
-            let answer = MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), MB_YESNO | MB_ICONQUESTION);
-            // 묻는 동안 앱을 끝내면 Windows가 기본 버튼인 "예"로 닫으므로 창이 남아 있는지도 본다
-            if answer == IDYES && IsWindow(window) != 0 {
-                system::set_autostart(true);
-            }
+        if first_run && !testing && dialog::welcome() {
+            system::set_autostart(true);
         }
 
         let mut msg: MSG = zeroed();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
-            // 설정 창에서 Tab으로 이동할 수 있게 한다
-            let root = GetAncestor(msg.hwnd, GA_ROOT);
-            if !root.is_null() && root != window && IsDialogMessageW(root, &msg) != 0 {
-                continue;
-            }
-            TranslateMessage(&msg);
-            DispatchMessageW(&msg);
+            ui::dispatch(&msg);
         }
     }
 }
