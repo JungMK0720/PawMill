@@ -1,0 +1,295 @@
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 운동 기구와 풍경 그리기
+ *
+ * 동물보다 먼저 그린다. 동물 앞에 보여야 하는 부분은 동물 그림이 비워 둔다.
+ */
+
+use crate::{
+    render::{Canvas, Paint, FLOOR, LINE},
+    workout::Workout,
+};
+
+type Point = (i32, i32);
+
+/// 자전거의 바퀴, 페달 축, 안장, 핸들
+const WHEELS: [Point; 2] = [(36, 142), (114, 142)];
+const CRANK: Point = (70, 143);
+const SEAT: Point = (57, 113);
+const HEAD: Point = (102, 112);
+
+/// 한 칸의 너비와 높이
+const STEP: Point = (24, 12);
+
+/// 바벨을 드는 높이. 바닥, 무릎, 허벅지, 다 섰을 때.
+const LIFT: [i32; 4] = [143, 134, 126, 118];
+
+/// 철봉의 높이
+const BAR: i32 = 62;
+
+/// 128x128 동물 그림의 왼쪽 위가 놓이는 자리. 쉴 때는 러닝머신과 같다.
+pub fn place(workout: Workout, frame: usize) -> Point {
+    match workout {
+        Workout::Treadmill => (0, 41),
+        Workout::Hike => (4, 36),
+        Workout::Bike => (12, 40),
+        Workout::Stairs => (8, 30),
+        // 올라갈수록 위쪽을 담는다
+        Workout::PullUp => (12, [40, 33, 25, 18][frame % 4]),
+        Workout::Deadlift => (12, 40),
+    }
+}
+
+/// `phase`는 기구가 움직인 정도다. 무엇을 뜻하는지는 운동마다 다르다. `rest`면 동물이 앞에서 쉬고 있다.
+pub(crate) fn draw(c: &mut Canvas, p: &Paint, workout: Workout, phase: usize, rest: bool) {
+    let phase = phase as i32;
+    match workout {
+        Workout::Treadmill => treadmill(c, p, phase),
+        Workout::Hike => hike(c, p, phase, rest),
+        Workout::Bike => bike(c, p, phase),
+        Workout::Stairs => stairs(c, p, phase),
+        Workout::PullUp => pull_up(c, p),
+        Workout::Deadlift => deadlift(c, p, LIFT[phase as usize % 4]),
+    }
+}
+
+fn treadmill(c: &mut Canvas, p: &Paint, phase: i32) {
+    // 손잡이 기둥과 계기판
+    c.frame(133, 96, 139, FLOOR + 4, LINE, p.metal);
+    c.rect(134, 97, 135, FLOOR, p.light);
+    c.frame(122, 90, 146, 98, LINE, p.dark);
+    c.rect(123, 91, 145, 93, p.metal);
+    c.rect(139, 94, 142, 96, p.point);
+    belt(c, p, phase);
+}
+
+/// 벨트나 도로. 가는 방향과 반대로 무늬가 흐른다.
+fn belt(c: &mut Canvas, p: &Paint, phase: i32) {
+    mat(c, p);
+    for i in 0..13 {
+        let x = i * 12 + 12 - phase % 12;
+        c.rect(x.max(4), FLOOR + 1, (x + 3).min(148), FLOOR + 3, p.mark);
+    }
+}
+
+fn mat(c: &mut Canvas, p: &Paint) {
+    c.frame(2, FLOOR, 150, FLOOR + 9, LINE, p.belt);
+    c.rect(4, FLOOR + 1, 148, FLOOR + 3, p.shine);
+}
+
+/// 테두리를 모두 두른 뒤에 안을 칠해야 이어진 곳에 선이 남지 않는다.
+fn tubes(c: &mut Canvas, tubes: &[(Point, Point)], t: i32, color: u32) {
+    for (t, color) in [(t + 2, LINE), (t, color)] {
+        for &(a, b) in tubes {
+            c.line(a, b, t, color);
+        }
+    }
+}
+
+fn hike(c: &mut Canvas, p: &Paint, phase: i32, rest: bool) {
+    // 땅의 높이. 걸을 때는 3칸에 1칸씩 오른다.
+    let ground = |x: i32| if rest { FLOOR } else { FLOOR + 6 - x / 3 };
+    // 먼 산
+    for y in 0..FLOOR - 74 {
+        let (left, right) = (118 - y * 4 / 5, 118 + y * 3 / 4);
+        c.rect(left - 1, 74 + y, (right + 2).min(150), 75 + y, LINE);
+        c.rect(left + 1, 74 + y, right.min(149), 75 + y, p.metal);
+    }
+    for (x, tip) in [(110, 85), (113, 90), (116, 87), (119, 92), (122, 88), (125, 86)] {
+        for x in x..x + 3 {
+            let top = 74 + if x < 118 { (118 - x) * 5 / 4 } else { (x - 118) * 4 / 3 };
+            c.rect(x, top + 2, x + 1, tip, p.light);
+        }
+    }
+    for i in 0..2 {
+        // 걸으면 비탈을 따라 뒤로 간다
+        let x = if rest { [126, -40][i as usize] } else { 170 + i * 84 - phase * 3 };
+        pine(c, p, x, ground(x) + 2);
+    }
+    for x in 2..150 {
+        let y = ground(x);
+        c.rect(x, y, x + 1, FLOOR + 9, LINE);
+        if (3..149).contains(&x) {
+            c.rect(x, y + 1, x + 1, y + 4, p.grass);
+            c.rect(x, y + 4, x + 1, FLOOR + 8, p.soil);
+        }
+    }
+    // 풀과 돌
+    for i in 0..8 {
+        let x = i * 21 + 21 - if rest { 0 } else { phase * 3 % 21 };
+        if (5..146).contains(&x) {
+            let y = ground(x);
+            c.rect(x, y - 2, x + 1, y + 1, LINE);
+            c.rect(x + 2, y - 3, x + 3, y + 1, LINE);
+            c.rect(x + 5, (y + 7).min(FLOOR + 6), x + 8, (y + 9).min(FLOOR + 8), p.dark);
+        }
+    }
+}
+
+fn pine(c: &mut Canvas, p: &Paint, x: i32, y: i32) {
+    c.frame(x - 2, y - 8, x + 3, y, LINE, p.soil);
+    for (top, half, rows) in [(18, 13, 11), (27, 10, 11), (35, 7, 11)] {
+        for row in 0..rows {
+            let w = half * (row + 2) / (rows + 1);
+            let y = y - top + row;
+            c.rect(x - w, y, x + w + 1, y + 1, LINE);
+            if row < rows - 1 {
+                c.rect(x - w + 1, y, x + w, y + 1, p.leaf);
+            }
+        }
+    }
+}
+
+fn bike(c: &mut Canvas, p: &Paint, phase: i32) {
+    belt(c, p, phase * 5);
+    let turn = |(x, y): Point, r: f32, degrees: i32| {
+        let (sin, cos) = (degrees as f32).to_radians().sin_cos();
+        (x + (r * cos).round() as i32, y + (r * sin).round() as i32)
+    };
+    for hub in WHEELS {
+        c.ring(hub, 18, 0, LINE);
+        c.ring(hub, 17, 0, p.belt);
+        c.ring(hub, 13, 0, LINE);
+        c.ring(hub, 12, 0, 0);
+        for i in 0..6 {
+            c.line(hub, turn(hub, 12.0, i * 60 + phase * 25), 1, p.light);
+        }
+        c.ring(hub, 3, 0, LINE);
+        c.ring(hub, 2, 0, p.light);
+    }
+    let pedal = |c: &mut Canvas, side: i32| {
+        let (x, y) = turn(CRANK, 9.0, phase * 90 + side);
+        tubes(c, &[(CRANK, (x, y))], 1, p.metal);
+        c.frame(x - 4, y - 1, x + 5, y + 3, LINE, p.belt);
+    };
+    pedal(c, 180);
+    let low = (SEAT.0 + 3, SEAT.1 + 8);
+    let neck = (HEAD.0 + 1, HEAD.1 + 6);
+    tubes(c, &[(HEAD, (HEAD.0 - 1, HEAD.1 - 8)), (SEAT, low)], 2, p.metal);
+    let frame =
+        [(low, CRANK), (low, neck), (CRANK, neck), (low, WHEELS[0]), (CRANK, WHEELS[0]), (HEAD, WHEELS[1])];
+    tubes(c, &frame, 2, p.point);
+    // 안장과 핸들
+    c.frame(SEAT.0 - 11, SEAT.1 - 3, SEAT.0 + 9, SEAT.1 + 2, LINE, p.belt);
+    c.frame(HEAD.0 - 7, HEAD.1 - 11, HEAD.0 + 5, HEAD.1 - 7, LINE, p.belt);
+    c.ring(CRANK, 4, 0, LINE);
+    c.ring(CRANK, 3, 0, p.light);
+    pedal(c, 0);
+}
+
+fn stairs(c: &mut Canvas, p: &Paint, phase: i32) {
+    // 계단은 왼쪽 아래로 내려온다. `phase` 하나에 (-2, +1)이다.
+    let shift = phase % (STEP.0 / 2);
+    let top = |x: i32| (FLOOR - 4 - (x + 2 * shift).div_euclid(STEP.0) * STEP.1 + shift).max(104);
+    for x in 2..128 {
+        let y = top(x);
+        if y < FLOOR {
+            let riser = top(x - 1) != y || x == 2;
+            c.rect(x, y, x + 1, FLOOR, if riser { LINE } else { p.dark });
+            c.rect(x, y, x + 1, y + 1, LINE);
+            if !riser {
+                c.rect(x, y + 1, x + 1, y + 4, p.belt);
+                c.rect(x, y + 1, x + 1, y + 2, p.mark);
+            }
+        }
+    }
+    // 기둥과 손잡이, 계기판
+    tubes(c, &[((124, 88), (108, 88)), ((108, 88), (106, 95))], 2, p.metal);
+    for y in 80..FLOOR {
+        let x = 121 + (y - 80) / 10;
+        c.rect(x, y, x + 16, y + 1, LINE);
+        c.rect(x + 1, y, x + 15, y + 1, p.metal);
+        c.rect(x + 2, y, x + 4, y + 1, p.light);
+    }
+    c.frame(112, 68, 144, 84, LINE, p.dark);
+    c.rect(113, 69, 143, 71, p.metal);
+    c.frame(116, 73, 134, 81, LINE, p.screen);
+    for (i, h) in [2, 4, 3, 5].into_iter().enumerate() {
+        let x = 119 + i as i32 * 3;
+        c.rect(x, 80 - h, x + 2, 80, p.digit);
+    }
+    c.rect(137, 75, 140, 78, p.point);
+    mat(c, p);
+}
+
+fn pull_up(c: &mut Canvas, p: &Paint) {
+    mat(c, p);
+    for x in [14, 132] {
+        c.frame(x - 5, FLOOR - 4, x + 11, FLOOR + 1, LINE, p.dark);
+        c.frame(x, BAR - 5, x + 6, FLOOR - 3, LINE, p.metal);
+        c.rect(x + 1, BAR - 4, x + 2, FLOOR - 4, p.light);
+    }
+    c.frame(10, BAR - 2, 142, BAR + 3, LINE, p.metal);
+    c.rect(11, BAR - 1, 141, BAR, p.light);
+}
+
+fn deadlift(c: &mut Canvas, p: &Paint, y: i32) {
+    mat(c, p);
+    c.frame(4, y - 2, 148, y + 3, LINE, p.metal);
+    c.rect(5, y - 1, 147, y, p.light);
+    for (x, w, r, color) in [(16, 7, 17, p.point), (23, 5, 12, p.dark)] {
+        for x in [x, 152 - x - w] {
+            c.frame(x, y - r, x + w, y + r + 1, LINE, color);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render::{draw, guide, Scene, Sheet, H, W};
+    use crate::tracker::Mood;
+
+    /// 기구를 고치면 `cargo run --example guide`로 밑그림도 새로 만들어야 한다.
+    #[test]
+    fn the_guide_matches_the_equipment() {
+        let mut reader = png::Decoder::new(&include_bytes!("../art/workouts.png")[..]).read_info().unwrap();
+        let mut image = vec![0; reader.output_buffer_size()];
+        reader.next_frame(&mut image).unwrap();
+        for (row, &workout) in Workout::ALL[1..].iter().enumerate() {
+            for frame in 0..4 {
+                for (i, color) in guide(workout, frame).into_iter().enumerate() {
+                    let at = ((row * 128 + i / 128) * 512 + frame * 128 + i % 128) * 4;
+                    let [a, r, g, b] = color.to_be_bytes();
+                    assert_eq!(image[at..at + 4], [r, g, b, a], "{} {frame}", workout.id());
+                }
+            }
+        }
+    }
+
+    /// 모든 기구를 `target/gear.png`로 저장한다. 눈으로 확인할 때 쓴다.
+    #[test]
+    fn draws_every_workout() {
+        let dog = include_bytes!("../art/characters/dog/sprites.png");
+        let sheet = Sheet::from_png(dog).unwrap();
+        let (columns, zoom) = (8, 2);
+        let (w, h) = (W * zoom, H * zoom);
+        let mut all = vec![0u32; w * columns * h * Workout::ALL.len()];
+        for (row, workout) in Workout::ALL.into_iter().enumerate() {
+            for column in 0..columns {
+                let mood = if column == columns - 1 { Mood::Sit } else { Mood::Run };
+                let mut out = vec![0; w * h];
+                let scene = Scene::new(workout, mood, column * 2, "3:42".into(), false);
+                draw(&sheet, &scene, &Paint::default(), (w, h), &mut out);
+                for (y, line) in out.chunks(w).enumerate() {
+                    all[(row * h + y) * w * columns + column * w..][..w].copy_from_slice(line);
+                }
+            }
+        }
+        let bytes: Vec<u8> = all
+            .iter()
+            .flat_map(|&p| {
+                if p == 0 {
+                    [0x78, 0x96, 0xAA, 255]
+                } else {
+                    [(p >> 16) as u8, (p >> 8) as u8, p as u8, 255]
+                }
+            })
+            .collect();
+        let file = std::fs::File::create("target/gear.png").unwrap();
+        let mut e = png::Encoder::new(file, (w * columns) as u32, (h * Workout::ALL.len()) as u32);
+        e.set_color(png::ColorType::Rgba);
+        e.write_header().unwrap().write_image_data(&bytes).unwrap();
+    }
+}
