@@ -502,8 +502,8 @@ fn time_page(window: HWND) {
         send(radio, BM_SETDONTCLICK, 1, 0);
     }
     let about = tr!(
-        "고르면 일반 기준이 바뀝니다.\n기준을 바꾸면 지난 기록도 다시 계산합니다. 열린 동물은 그대로입니다.",
-        "Choosing one changes the General limit.\nPast records are recalculated. Friends you've unlocked stay unlocked."
+        "고르면 일반 기준이 바뀝니다.\n기준을 바꾸면 지난 기록도 다시 계산합니다. 도감은 그대로입니다.",
+        "Choosing one changes the General limit.\nPast records are recalculated. Your collection stays as it is."
     );
     note(window, HINT, about, (X, 244, W, 38));
 
@@ -609,8 +609,8 @@ fn about_page(window: HWND) {
         (
             tr!("저장하는 것", "What PawMill stores"),
             tr!(
-                "작업한 시간, 입력이 없던 시간, 앱 분류, 열린 동물, 설정\n내 PC에만 저장하고, 연동을 켜면 고른 폴더에도 저장합니다.",
-                "Work and idle time, app categories, unlocked friends, and settings.\nIt all stays on this PC, plus the sync folder if you choose one."
+                "작업한 시간, 입력이 없던 시간, 앱 분류, 도감, 설정\n내 PC에만 저장하고, 연동을 켜면 고른 폴더에도 저장합니다.",
+                "Work and idle time, app categories, your collection, and settings.\nIt all stays on this PC, plus the sync folder if you choose one."
             ),
         ),
         (
@@ -1136,13 +1136,13 @@ fn erase(window: HWND) {
     let synced = with_app(|a| !a.config.sync_folder.is_empty() || sync::joined(&a.dir)) == Some(true);
     let ask = if synced {
         tr!(
-            "작업 기록을 모두 지울까요?\n\n연동하는 모든 PC에서 작업시간과 통계가 사라집니다. 되돌릴 수 없고, 백업을 불러와도 되살아나지 않습니다. 이미 열린 동물과 설정은 그대로 남습니다.\n\n기록을 남겨 두려면 먼저 백업이나 CSV로 저장하세요.",
-            "Delete all of your work records?\n\nWork time and statistics will be deleted on every PC you sync. This can't be undone, and importing a backup won't bring them back. Friends you've unlocked and your settings will stay.\n\nTo keep a copy, save a backup or CSV first."
+            "작업 기록을 모두 지울까요?\n\n연동하는 모든 PC에서 작업시간과 통계가 사라집니다. 되돌릴 수 없고, 백업을 불러와도 되살아나지 않습니다. 도감과 설정은 그대로 남습니다.\n\n기록을 남겨 두려면 먼저 백업이나 CSV로 저장하세요.",
+            "Delete all of your work records?\n\nWork time and statistics will be deleted on every PC you sync. This can't be undone, and importing a backup won't bring them back. Your collection and settings will stay.\n\nTo keep a copy, save a backup or CSV first."
         )
     } else {
         tr!(
-            "작업 기록을 모두 지울까요?\n\n이 PC의 작업시간과 통계가 모두 사라지고 되돌릴 수 없습니다. 이미 열린 동물과 설정은 그대로 남습니다.\n\n나중에 필요할 수 있으면 먼저 백업을 저장하세요.",
-            "Delete all of your work records?\n\nWork time and statistics on this PC will be deleted. This can't be undone. Friends you've unlocked and your settings will stay.\n\nIf you might need them later, save a backup first."
+            "작업 기록을 모두 지울까요?\n\n이 PC의 작업시간과 통계가 모두 사라지고 되돌릴 수 없습니다. 도감과 설정은 그대로 남습니다.\n\n나중에 필요할 수 있으면 먼저 백업을 저장하세요.",
+            "Delete all of your work records?\n\nWork time and statistics on this PC will be deleted. This can't be undone. Your collection and settings will stay.\n\nIf you might need them later, save a backup first."
         )
     };
     if !dialog::confirm(window, ask, tr!("모두 지우기", "Delete all")) {

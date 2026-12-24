@@ -1,7 +1,7 @@
 /*
  * Date: 24DEC2026
  * Author: Jung Minkyu
- * Purpose: 해금한 동물과 운동을 보고 고르는 도감 창
+ * Purpose: 해금한 동물, 운동, 스킨을 보고 고르는 도감 창
  */
 
 use crate::{
@@ -13,7 +13,7 @@ use pawmill::{
     friends::{Friend, FRIENDS},
     prize::Prize,
     render::{self, Scene},
-    skin::{self, Color},
+    skin::{self, Builtin, Color},
     tr,
     tracker::Mood,
     trf,
@@ -47,28 +47,30 @@ const BAR: i32 = 1;
 enum Tab {
     Friends,
     Workouts,
+    Skins,
 }
 
 impl Tab {
-    const ALL: [Tab; 2] = [Tab::Friends, Tab::Workouts];
+    const ALL: [Tab; 3] = [Tab::Friends, Tab::Workouts, Tab::Skins];
 
-    fn of(prize: Prize) -> Option<Tab> {
+    fn of(prize: Prize) -> Tab {
         match prize {
-            Prize::Friend(_) => Some(Tab::Friends),
-            Prize::Workout(_) => Some(Tab::Workouts),
-            Prize::Skin(_) => None,
+            Prize::Friend(_) => Tab::Friends,
+            Prize::Workout(_) => Tab::Workouts,
+            Prize::Skin(_) => Tab::Skins,
         }
     }
 
     /// 이 탭에 있는 것. 먼저 열리는 것이 앞에 온다.
     fn prizes(self) -> impl Iterator<Item = Prize> {
-        Prize::all().filter(move |p| Tab::of(*p) == Some(self))
+        Prize::all().filter(move |p| Tab::of(*p) == self)
     }
 
     fn name(self) -> &'static str {
         match self {
             Tab::Friends => tr!("동물", "Friends"),
             Tab::Workouts => tr!("운동", "Workouts"),
+            Tab::Skins => tr!("스킨", "Skins"),
         }
     }
 }
@@ -79,7 +81,7 @@ struct Shown {
     total: i64,
     /// 앞에서부터 이만큼 열렸다
     open: [usize; Tab::ALL.len()],
-    /// 지금 고른 것의 이름표
+    /// 지금 고른 것의 이름표. 직접 만든 스킨을 쓰는 중이면 스킨 자리는 비어 있다.
     chosen: [&'static str; Tab::ALL.len()],
 }
 
@@ -88,6 +90,8 @@ struct Card {
     /// 그림과 그 너비
     pixels: Vec<u32>,
     width: usize,
+    /// 그림 뒤에 놓는 판의 테두리와 바탕색(0xRRGGBB). 스킨에만 있다.
+    panel: Option<[u32; 2]>,
 }
 
 /// 초점이 놓이거나 마우스로 누르는 곳
@@ -123,16 +127,14 @@ pub fn open() {
 
 /// 다음에 도감을 열면 이것이 있는 탭부터 보여준다.
 pub fn show_next(prize: Prize) {
-    if let Some(tab) = Tab::of(prize) {
-        TAB.set(tab);
-    }
+    TAB.set(Tab::of(prize));
 }
 
 fn now() -> Shown {
     with_app(|a| Shown {
         total: a.total,
         open: Tab::ALL.map(|t| t.prizes().filter(|p| a.state.opened(*p)).count()),
-        chosen: [a.state.friend().id, a.workout.id()],
+        chosen: [a.state.friend().id, a.workout.id(), Builtin::find(a.skin_id()).map_or("", |s| s.id)],
     })
     .unwrap_or_default()
 }
@@ -199,10 +201,18 @@ impl Dex {
                 Prize::Friend(f) => f.sheet(Workout::Treadmill).map(|s| s.sitting()),
                 // 이 동물의 그림이 없으면 강아지가 보여준다
                 Prize::Workout(w) => exercise(window, if friend.can(w) { friend } else { &FRIENDS[0] }, w),
-                Prize::Skin(_) => Err(String::new()),
+                // 알림창에 나오는 그림. 없는 스킨은 알림창에도 앉은 강아지가 나온다.
+                Prize::Skin(s) => match s.picture.and_then(skin::picture) {
+                    Some(picture) => Ok(picture),
+                    None => FRIENDS[0].sheet(Workout::Treadmill).map(|s| s.sitting()),
+                },
             };
             let (pixels, width) = picture.unwrap_or_default();
-            Card { prize, pixels, width }
+            let panel = match prize {
+                Prize::Skin(s) => Some([LINE, BACK].map(|c| s.load().colors.get(c))),
+                _ => None,
+            };
+            Card { prize, pixels, width, panel }
         };
         self.cards = self.tab.prizes().map(card).collect();
     }
@@ -222,10 +232,13 @@ impl Dex {
         FRIENDS.iter().find(|f| f.id == id).unwrap_or(&FRIENDS[0])
     }
 
-    /// 지금 고른 카드
+    fn is_chosen(&self, card: &Card) -> bool {
+        card.prize.id() == self.shown.chosen[self.tab as usize]
+    }
+
+    /// 지금 고른 카드. 이 탭에 없으면 첫 카드다.
     fn chosen(&self) -> usize {
-        let id = self.shown.chosen[self.tab as usize];
-        self.cards.iter().position(|c| c.prize.id() == id).unwrap_or(0)
+        self.cards.iter().position(|c| self.is_chosen(c)).unwrap_or(0)
     }
 
     fn area(&self, i: usize) -> Area {
@@ -233,9 +246,14 @@ impl Dex {
         (24 + column * (CARD.0 + 12), 56 + row * ROW - self.top, CARD.0, CARD.1)
     }
 
-    /// 카드 전체의 높이. 동물 탭에는 빈 카드가 하나 더 있다.
+    /// 누구나 만들어 보탤 수 있는 동물과 스킨에는 빈 카드가 하나 더 있다.
+    fn has_blank(&self) -> bool {
+        self.tab != Tab::Workouts
+    }
+
+    /// 카드 전체의 높이
     fn height(&self) -> i32 {
-        (self.cards.len() + (self.tab == Tab::Friends) as usize).div_ceil(COLUMNS) as i32 * ROW
+        (self.cards.len() + self.has_blank() as usize).div_ceil(COLUMNS) as i32 * ROW
     }
 
     fn scroll(&mut self, top: i32) {
@@ -251,9 +269,8 @@ impl Dex {
     /// 이 카드를 고를 수 있는지. 잠겼거나 지금 동물이 못 하는 운동은 고를 수 없다.
     fn can(&self, i: usize) -> bool {
         let able = match self.cards[i].prize {
-            Prize::Friend(_) => true,
             Prize::Workout(w) => self.friend().can(w),
-            Prize::Skin(_) => false,
+            _ => true,
         };
         able && i < self.shown.open[self.tab as usize]
     }
@@ -323,21 +340,27 @@ impl Dex {
         };
         let zoom = self.cards.iter().map(fit).min().unwrap_or(1).max(1);
         let open = self.shown.open[self.tab as usize];
-        for (i, Card { prize, pixels, width }) in self.cards.iter().enumerate() {
+        for (i, card) in self.cards.iter().enumerate() {
+            let Card { prize, pixels, width, panel } = card;
             let area @ (x, y, w, h) = self.area(i);
             if y + h < VIEW.1 || y > VIEW.1 + VIEW.3 {
                 continue;
             }
-            let (open, chosen) = (i < open, i == self.chosen());
+            let (open, chosen) = (i < open, self.is_chosen(card));
             if self.focus == Some(Spot::Card(i)) {
                 p.frame(area, 4 * unit, 2 * unit, INK, BACK);
             }
             let (t, line) = if chosen { (2 * unit, ACCENT) } else { (unit, LINE) };
             p.frame(area, 0, t, line, if open { PAPER } else { Color::Side });
+            if let Some([line, back]) = *panel {
+                p.frame_rgb((x + 8, y + 8, PICTURE.0, PICTURE.1), 0, unit, line, back);
+            }
             if !pixels.is_empty() {
                 let units = |n: usize| n as i32 * zoom * 96 / self.scale;
                 let px = x + (w - units(*width)) / 2;
-                let py = y + 8 + PICTURE.1 - units(pixels.len() / width);
+                let gap = PICTURE.1 - units(pixels.len() / width);
+                // 판이 있으면 가운데에, 없으면 바닥에 놓는다
+                let py = y + 8 + if panel.is_some() { gap / 2 } else { gap };
                 if open {
                     p.image(pixels, *width, px, py, zoom);
                 } else {
@@ -350,6 +373,7 @@ impl Dex {
             let name = match prize {
                 Prize::Friend(f) if chosen => trf!("{} · 함께하는 중", "{} · with you", f.name()),
                 Prize::Workout(w) if chosen => trf!("{} · 하는 중", "{} · now", w.name()),
+                Prize::Skin(s) if chosen => trf!("{} · 쓰는 중", "{} · in use", s.name()),
                 _ => prize.name().into(),
             };
             let note = match prize {
@@ -358,9 +382,8 @@ impl Dex {
                 }
                 Prize::Friend(f) => trf!("제작 {}", "Art by {}", f.author),
                 Prize::Workout(w) if !self.friend().can(*w) => tr!("아직 그림이 없어요", "No art yet").into(),
-                Prize::Workout(w) if w.hours() == 0 => tr!("처음부터", "From the start").into(),
-                Prize::Skin(_) => String::new(),
-                Prize::Workout(w) => trf!("{}시간에 열림", "Unlocked at {}h", w.hours()),
+                _ if prize.seconds() == 0 => tr!("처음부터", "From the start").into(),
+                _ => trf!("{}시간에 열림", "Unlocked at {}h", prize.seconds() / 3600),
             };
             let color = match (chosen, self.can(i)) {
                 (true, _) => ACCENT,
@@ -370,7 +393,7 @@ impl Dex {
             p.text(&name, (x + 6, y + 150, w - 12, 22), 14, true, color, DT_CENTER);
             p.text(&note, (x + 6, y + 172, w - 12, 18), 12, false, FAINT, DT_CENTER);
         }
-        if self.tab == Tab::Friends {
+        if self.has_blank() {
             let area @ (x, y, w, _) = self.area(self.cards.len());
             p.frame(area, 0, unit, LINE, BACK);
             p.text("?", (x, y + 40, w, 80), 56, true, LINE, DT_CENTER);
@@ -544,7 +567,8 @@ mod tests {
     #[test]
     fn the_focused_card_is_always_in_view() {
         let cards = |n: usize| {
-            let card = |_| Card { prize: Prize::Workout(Workout::Hike), pixels: vec![], width: 0 };
+            let card =
+                |_| Card { prize: Prize::Workout(Workout::Hike), pixels: vec![], width: 0, panel: None };
             (0..n).map(card).collect()
         };
         let mut d = Dex {
