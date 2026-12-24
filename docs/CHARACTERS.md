@@ -21,6 +21,7 @@
 - 달리기 4장은 0.125초마다 넘어가며 반복됩니다. 네 발이 모두 뜬 장면이 한 장 들어가면 달리는 느낌이 잘 납니다.
 - 트레이 아이콘은 앉은 그림의 오른쪽 위 64×64를 잘라 만듭니다. 얼굴이 그 안에 들어오게 그려 주세요.
 - 흰 배경과 검은 배경에 모두 올려 보고 테두리에 배경색이 남지 않았는지 확인해 주세요.
+- 그림 파일을 `pawmill.exe`에 끌어다 놓으면 러닝머신 위에서 네 동작을 차례로 볼 수 있습니다. 작업시간은 기록되지 않습니다.
 
 ## 넣는 방법
 
@@ -60,6 +61,7 @@ Draw a friend to run on the treadmill. All it takes is one image and one line of
 - The run cycle advances every 0.125 seconds. One frame with all feet off the ground makes the run feel lively.
 - The tray icon is the top-right 64×64 of the sitting frame, so keep the face inside it.
 - Check the image on both white and black to make sure no background color is left around the edges.
+- Drop the image onto `pawmill.exe` to see all four moves on the treadmill. No work time is recorded.
 
 ## Steps
 
