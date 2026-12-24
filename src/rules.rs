@@ -56,8 +56,8 @@ pub fn default_config() -> String {
             "Check for a new version once a day and apply it at the next start (on/off). GitHub downloads only."
         ),
         tr!(
-            "러닝머신을 감추고 보이는 핫키. Ctrl, Alt, Win 중 하나와 글자, 숫자, F1~F24를 적습니다. 비우면 쓰지 않습니다.",
-            "Hotkey that hides and shows the treadmill: Ctrl, Alt, or Win with a letter, digit, or F1-F24. Leave it empty for none."
+            "화면의 동물을 감추고 보이는 핫키. Ctrl, Alt, Win 중 하나와 글자, 숫자, F1~F24를 적습니다. 비우면 쓰지 않습니다.",
+            "Hotkey that hides and shows the animal: Ctrl, Alt, or Win with a letter, digit, or F1-F24. Leave it empty for none."
         ),
         tr!(
             "앱은 실행 파일 이름, title은 브라우저 창 제목에 든 단어입니다.",

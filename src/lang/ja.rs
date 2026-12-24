@@ -159,7 +159,7 @@ pub const TEXT: super::Table = &[
     ("&Hotkey", "ホットキー(&H)"),
     ("&Turn off", "オフにする(&O)"),
     ("None", "なし"),
-    ("Hides or shows the treadmill.\nClick the box, then press the keys you want.", "ランニングマシンの表示と非表示を切り替えます。\n欄をクリックして、設定したいキーを押してください。"),
+    ("Hides or shows the animal.\nClick the box, then press the keys you want.", "動物の表示と非表示を切り替えます。\n欄をクリックして、設定したいキーを押してください。"),
     ("Another app is using this hotkey.\nChoose a different one.", "ほかのアプリが使用中のため、今は使えません。\n別のホットキーに変更してください。"),
     ("{}\nAnother app is using it. Nothing was changed.", "{}\nほかのアプリが使用中のため、変更しませんでした。"),
     ("Hold Ctrl, Alt, or the Windows key too.", "Ctrl、Alt、Win のいずれかと一緒に押してください。"),
@@ -172,6 +172,7 @@ pub const TEXT: super::Table = &[
 
     // 설정: 화면
     ("Appearance", "表示"),
+    ("Animal on screen", "画面の動物"),
     ("S&kin", "スキン(&K)"),
     ("{} (unlocks at {} hours)", "{}（作業 {} 時間で解放）"),
     ("Still locked. {} of work to go.", "まだロックされています。あと {} の作業で解放されます。"),
@@ -294,7 +295,7 @@ pub const TEXT: super::Table = &[
     ("Folder for combining records from several PCs. Use the full path of a folder that syncs, such as OneDrive.", "複数の PC の記録をまとめるフォルダー。OneDrive など、PC 間で同期されるフォルダーのフルパスを書きます。"),
     ("Leave it empty to keep syncing off.", "空にすると同期しません。"),
     ("Check for a new version once a day and apply it at the next start (on/off). GitHub downloads only.", "1 日 1 回新しいバージョンを確認し、次の起動時に適用します（on/off）。GitHub 版だけの機能です。"),
-    ("Hotkey that hides and shows the treadmill: Ctrl, Alt, or Win with a letter, digit, or F1-F24. Leave it empty for none.", "ランニングマシンの表示と非表示を切り替えるホットキー。Ctrl、Alt、Win のいずれかと、英字、数字、F1～F24 を組み合わせます。空にすると使いません。"),
+    ("Hotkey that hides and shows the animal: Ctrl, Alt, or Win with a letter, digit, or F1-F24. Leave it empty for none.", "動物の表示と非表示を切り替えるホットキー。Ctrl、Alt、Win のいずれかと、英字、数字、F1～F24 を組み合わせます。空にすると使いません。"),
     ("app is the name of an exe file, title is a word in the browser window title.", "app は実行ファイルの名前、title はブラウザーのタイトルに含まれる単語です。"),
     ("You can repeat a key on several lines. Exclusions win over every other rule.", "同じ項目を何行でも書けます。除外はほかの分類より優先されます。"),
     ("Apps started from these folders are treated as games and excluded.", "次のフォルダーから起動したアプリはゲームとみなして除外します。"),
