@@ -94,7 +94,7 @@ fn tubes(c: &mut Canvas, tubes: &[(Point, Point)], t: i32, color: u32) {
 
 /*
  * Fixed: 25DEC2026
- * Purpose: 7초마다 화면 한가운데의 나무가 한순간에 사라지던 것을 고치고, 땅을 두 배 빠르게 흘려 발걸음에 맞춤
+ * Purpose: 7초마다 화면 한가운데의 나무가 한순간에 사라지던 것을 고치고, 땅을 두 배 빠르게 흘려 발걸음에 맞춤. 왼쪽 끝에 잎 조각만 남지 않게 함
  * Expected Effect: Trees and grass scroll past smoothly and the feet no longer slide on the slope
  */
 fn hike(c: &mut Canvas, p: &Paint, phase: i32, rest: bool) {
@@ -113,7 +113,8 @@ fn hike(c: &mut Canvas, p: &Paint, phase: i32, rest: bool) {
         }
     }
     // 걸으면 비탈을 따라 뒤로 간다. 왼쪽으로 다 나간 나무는 오른쪽에서 다시 들어온다.
-    for x in (if rest { 126 } else { 54 - phase * 6 % 72 }..166).step_by(72) {
+    // 잎 끝만 남으면 얼룩처럼 보여서 그리지 않는다.
+    for x in (if rest { 126 } else { 54 - phase * 6 % 72 }..166).step_by(72).filter(|&x| x > -4) {
         pine(c, p, x, ground(x) + 2);
     }
     for x in 2..150 {
