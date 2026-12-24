@@ -1,6 +1,7 @@
 //! 설정 파일과 앱 분류.
 
 use crate::records::Limits;
+use std::path::Path;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Class {
@@ -22,6 +23,10 @@ meeting_minutes = 60
 
 # 하루가 바뀌는 시각(0~23)
 day_start_hour = 4
+
+# 여러 PC의 기록을 합칠 폴더. OneDrive처럼 PC끼리 동기화되는 폴더의 전체 경로를 적습니다.
+# 비어 있으면 연동하지 않습니다.
+sync_folder =
 
 # 앱은 실행 파일 이름, title은 브라우저 창 제목에 든 단어입니다.
 # 같은 항목을 여러 줄 적을 수 있습니다. 제외가 다른 분류보다 우선합니다.
@@ -64,6 +69,8 @@ const BROWSERS: &[&str] = &[
 pub struct Config {
     pub limits: Limits,
     pub day_start_hour: i64,
+    /// 연동 폴더의 전체 경로. 비어 있으면 꺼짐
+    pub sync_folder: String,
     exclude_app: Vec<String>,
     exclude_title: Vec<String>,
     exclude_path: Vec<String>,
@@ -85,6 +92,7 @@ impl Config {
         let mut c = Config {
             limits: Limits { general: 300, reading: 600, meeting: 3600 },
             day_start_hour: 4,
+            sync_folder: String::new(),
             exclude_app: vec![],
             exclude_title: vec![],
             exclude_path: vec![],
@@ -109,6 +117,13 @@ impl Config {
                 "day_start_hour" => {
                     if let Some(h) = value.parse().ok().filter(|h| (0..24).contains(h)) {
                         c.day_start_hour = h;
+                    }
+                }
+                "sync_folder" => {
+                    // 탐색기의 "경로로 복사"는 따옴표를 붙인다
+                    let path = value.trim_matches('"');
+                    if Path::new(path).is_absolute() {
+                        c.sync_folder = path.to_string();
                     }
                 }
                 "exclude_app" => c.exclude_app.push(lower),
@@ -166,6 +181,14 @@ mod tests {
         assert_eq!(c.classify(r"C:\Zoom\bin\Zoom.exe", "회의"), Class::Meeting);
         assert_eq!(c.classify(r"C:\Adobe\Acrobat.exe", ""), Class::Reading);
         assert_eq!(c.classify("", ""), Class::General);
+    }
+
+    #[test]
+    fn sync_is_off_unless_a_full_path_is_given() {
+        assert_eq!(Config::default().sync_folder, "");
+        assert_eq!(Config::parse("sync_folder = 폴더").sync_folder, "");
+        assert_eq!(Config::parse(r"sync_folder = D:\내 드라이브 ").sync_folder, r"D:\내 드라이브");
+        assert_eq!(Config::parse(r#"sync_folder = "\\nas\기록""#).sync_folder, r"\\nas\기록");
     }
 
     #[test]
