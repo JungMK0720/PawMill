@@ -1,0 +1,15 @@
+name = 기본
+name_en = Classic
+
+back = #FFFBF0
+ink = #3A2430
+faint = #8A7C80
+accent = #1F8A84
+paper = #FFFFFF
+line = #E4D8C8
+
+side = #F7F0E4
+picked = #D8ECEA
+problem = #B8322A
+bar = #BBAA9A
+track = #F4ECDF

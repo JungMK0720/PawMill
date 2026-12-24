@@ -7,8 +7,12 @@
  */
 
 use crate::{system::wide, with_app};
-use pawmill::lang;
+use pawmill::{
+    lang,
+    skin::{Color, Colors},
+};
 use std::{
+    cell::Cell,
     mem::zeroed,
     ptr::{null, null_mut},
 };
@@ -19,19 +23,40 @@ use windows_sys::Win32::{
     UI::{HiDpi::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
 
-pub const BACK: COLORREF = rgb(0xFF, 0xFB, 0xF0);
-pub const INK: COLORREF = rgb(0x3A, 0x24, 0x30);
-pub const FAINT: COLORREF = rgb(0x8A, 0x7C, 0x80);
-pub const ACCENT: COLORREF = rgb(0x1F, 0x8A, 0x84);
+// 창에서는 색이 맡은 일만 적는다. 실제 색은 그릴 때 지금 스킨에서 고른다.
+pub const BACK: Color = Color::Back;
+pub const INK: Color = Color::Ink;
+pub const FAINT: Color = Color::Faint;
+pub const ACCENT: Color = Color::Accent;
 /// 카드의 바탕과 테두리
-pub const PAPER: COLORREF = rgb(0xFF, 0xFF, 0xFF);
-pub const LINE: COLORREF = rgb(0xE4, 0xD8, 0xC8);
+pub const PAPER: Color = Color::Paper;
+pub const LINE: Color = Color::Line;
+
+thread_local! {
+    /// 지금 스킨의 색
+    static COLORS: Cell<Colors> = const { Cell::new(Colors::PAPER) };
+}
 
 /// 96 DPI 기준 (왼쪽, 위, 너비, 높이)
 pub type Area = (i32, i32, i32, i32);
 
-pub const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
-    r as u32 | (g as u32) << 8 | (b as u32) << 16
+/// 앞으로 그릴 색을 정한다. 바뀌었으면 참.
+pub fn set_colors(colors: Colors) -> bool {
+    COLORS.replace(colors) != colors
+}
+
+/// 지금 스킨에서 이 일을 맡은 색
+pub fn native(color: Color) -> COLORREF {
+    COLORS.get().get(color).swap_bytes() >> 8
+}
+
+/// `WM_CTLCOLOR*`에 답할 바탕. 지우지 않아도 된다.
+pub fn brush(dc: HDC, color: Color) -> LRESULT {
+    unsafe {
+        SetBkColor(dc, native(color));
+        SetDCBrushColor(dc, native(color));
+        GetStockObject(DC_BRUSH) as LRESULT
+    }
 }
 
 /*
@@ -104,11 +129,9 @@ pub fn create(class: &str, title: &str, style: u32, owner: HWND, proc: WNDPROC) 
         wc.lpszClassName = class.as_ptr();
         wc.hIcon = LoadIconW(instance, 1 as _);
         wc.hCursor = LoadCursorW(null_mut(), IDC_ARROW);
-        wc.hbrBackground = CreateSolidBrush(BACK);
-        if RegisterClassW(&wc) == 0 {
-            // 두 번째로 열 때는 이미 등록되어 있다
-            DeleteObject(wc.hbrBackground);
-        }
+        wc.hbrBackground = CreateSolidBrush(native(BACK));
+        // 두 번째로 열 때는 이미 등록되어 있으므로 그사이 바뀌었을 바탕색만 갈아 끼운다
+        let again = RegisterClassW(&wc) == 0;
         let (mut r, mut p): (RECT, POINT) = (zeroed(), zeroed());
         GetCursorPos(&mut p);
         let mut monitor = MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY);
@@ -117,7 +140,7 @@ pub fn create(class: &str, title: &str, style: u32, owner: HWND, proc: WNDPROC) 
         }
         r = work_area(monitor).unwrap_or(r);
         let (ex, none) = (WS_EX_CONTROLPARENT, null_mut());
-        CreateWindowExW(
+        let window = CreateWindowExW(
             ex,
             class.as_ptr(),
             title.as_ptr(),
@@ -130,7 +153,17 @@ pub fn create(class: &str, title: &str, style: u32, owner: HWND, proc: WNDPROC) 
             none,
             instance,
             null(),
-        )
+        );
+        if again {
+            let new = wc.hbrBackground;
+            let old = if window.is_null() {
+                new
+            } else {
+                SetClassLongPtrW(window, GCLP_HBRBACKGROUND, new as isize) as _
+            };
+            DeleteObject(old);
+        }
+        window
     }
 }
 
@@ -298,6 +331,11 @@ pub fn text_size(window: HWND, text: &str, width: i32, size: i32, bold: bool) ->
     }
 }
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 색을 바로 받지 않고 역할로 받아 지금 스킨의 색으로 그림
+ * Expected Effect: Every window follows the chosen skin without changing how it draws
+ */
 /// 깜빡이지 않게 메모리에 그린 뒤 한 번에 옮긴다. 좌표는 모두 96 DPI 기준이다.
 pub struct Painter {
     window: HWND,
@@ -313,7 +351,7 @@ pub fn paint(window: HWND, draw: impl FnOnce(&Painter)) {
         let dc = CreateCompatibleDC(screen);
         let bitmap = CreateCompatibleBitmap(screen, r.right, r.bottom);
         let old = SelectObject(dc, bitmap);
-        let back = CreateSolidBrush(BACK);
+        let back = CreateSolidBrush(native(BACK));
         FillRect(dc, &r, back);
         DeleteObject(back);
         SetBkMode(dc, TRANSPARENT as i32);
@@ -379,16 +417,16 @@ impl Painter {
         rect(self.window, area)
     }
 
-    pub fn fill(&self, area: Area, color: COLORREF) {
+    pub fn fill(&self, area: Area, color: Color) {
         unsafe {
-            let brush = CreateSolidBrush(color);
+            let brush = CreateSolidBrush(native(color));
             FillRect(self.dc, &self.rect(area), brush);
             DeleteObject(brush);
         }
     }
 
     /// 모서리를 깎은 상자. 두께가 고르도록 실제 픽셀로 계산한다. `grow`는 바깥으로 키울 길이, `t`는 두께다.
-    pub fn frame(&self, area: Area, grow: i32, t: i32, line: COLORREF, fill: COLORREF) {
+    pub fn frame(&self, area: Area, grow: i32, t: i32, line: Color, fill: Color) {
         let r = self.rect(area);
         let paint = |dx: i32, dy: i32, color| unsafe {
             let r = RECT {
@@ -397,7 +435,7 @@ impl Painter {
                 right: r.right + grow - dx,
                 bottom: r.bottom + grow - dy,
             };
-            let brush = CreateSolidBrush(color);
+            let brush = CreateSolidBrush(native(color));
             FillRect(self.dc, &r, brush);
             DeleteObject(brush);
         };
@@ -407,19 +445,11 @@ impl Painter {
     }
 
     /// `align`은 `DT_LEFT`, `DT_CENTER`, `DT_RIGHT` 중 하나다. 세로로는 가운데에 놓는다.
-    pub fn text(
-        &self,
-        text: &str,
-        area: Area,
-        size: i32,
-        bold: bool,
-        color: COLORREF,
-        align: DRAW_TEXT_FORMAT,
-    ) {
+    pub fn text(&self, text: &str, area: Area, size: i32, bold: bool, color: Color, align: DRAW_TEXT_FORMAT) {
         unsafe {
             let font = font(self.window, size, bold);
             let old = SelectObject(self.dc, font);
-            SetTextColor(self.dc, color);
+            SetTextColor(self.dc, native(color));
             let format = align | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS;
             DrawTextW(self.dc, wide(text).as_ptr(), -1, &mut self.rect(area), format);
             SelectObject(self.dc, old);
@@ -428,11 +458,11 @@ impl Painter {
     }
 
     /// 여러 줄로 쓴다. 높이는 `text_size`로 잰다.
-    pub fn lines(&self, text: &str, area: Area, size: i32, bold: bool, color: COLORREF) {
+    pub fn lines(&self, text: &str, area: Area, size: i32, bold: bool, color: Color) {
         unsafe {
             let font = font(self.window, size, bold);
             let old = SelectObject(self.dc, font);
-            SetTextColor(self.dc, color);
+            SetTextColor(self.dc, native(color));
             DrawTextW(self.dc, wide(text).as_ptr(), -1, &mut self.rect(area), LINES);
             SelectObject(self.dc, old);
             DeleteObject(font);
@@ -476,8 +506,8 @@ impl Painter {
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 배율이 다른 모니터로 옮기면 창과 컨트롤 크기를 맞추고, 다른 앱에 다녀오거나 최소화했다 되돌려도 초점을 되돌리고, 닫으면 메모리를 돌려줌
- * Expected Effect: Windows look the same on every monitor, keyboard users never lose their place, and closed windows leave no memory behind
+ * Purpose: 배율이 다른 모니터로 옮기면 창과 컨트롤 크기를 맞추고, 다른 앱에 다녀오거나 최소화했다 되돌려도 초점을 되돌리고, 닫으면 메모리를 돌려줌. 글과 바탕은 지금 스킨의 색을 씀
+ * Expected Effect: Windows look the same on every monitor, keyboard users never lose their place, closed windows leave no memory behind, and backgrounds follow the skin
  */
 /// 창마다 같은 처리. 직접 처리하지 않은 메시지를 넘긴다.
 pub fn default(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -517,8 +547,8 @@ pub fn default(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             }
             // 체크 상자와 글의 배경을 창과 같게 한다
             WM_CTLCOLORSTATIC | WM_CTLCOLORBTN => {
-                SetTextColor(wp as HDC, INK);
-                SetBkColor(wp as HDC, BACK);
+                SetTextColor(wp as HDC, native(INK));
+                SetBkColor(wp as HDC, native(BACK));
                 return GetClassLongPtrW(window, GCLP_HBRBACKGROUND) as LRESULT;
             }
             WM_ACTIVATE if wp as u32 & 0xFFFF == WA_INACTIVE => remember(),
