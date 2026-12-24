@@ -280,7 +280,7 @@ pub const TEXT: super::Table = &[
     ("A tiny app that measures your work time without a single click.", "クリックなしで 1 日の作業時間を測る小さなアプリです。"),
     ("View on &GitHub", "GitHub で見る(&G)"),
     ("Licenses", "ライセンス"),
-    ("Code: GPL-3.0. Artwork: CC BY 4.0.\nThe artwork was made with generative AI.", "コードは GPL-3.0、イラストは CC BY 4.0 です。\nイラストは生成 AI で制作しました。"),
+    ("Code: GPL-3.0. Artwork: CC BY 4.0.\nGenerative AI was used for both development and artwork.", "コードは GPL-3.0、イラストは CC BY 4.0 です。\n開発とイラスト制作に生成 AI を活用しています。"),
     ("What PawMill stores", "保存するもの"),
     ("Work and idle time, app categories, your collection, and settings.\nIt all stays on this PC, plus the sync folder if you choose one.", "作業時間、入力がなかった時間、アプリの分類、図鑑、設定\nこの PC にだけ保存し、同期中は選んだフォルダーにも保存します。"),
     ("What PawMill never stores", "保存しないもの"),

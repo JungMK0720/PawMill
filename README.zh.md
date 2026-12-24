@@ -117,4 +117,6 @@
 - **角色素材（`art/` 和 `docs/` 中的图片）**：CC BY 4.0（[art/LICENSE](art/LICENSE)）
 - **第三方声明**：[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)
 
-默认的角色与皮肤美术素材由生成式 AI 制作，后经编辑清理背景并调整配色。
+## 使用生成式 AI
+
+本应用在代码、文档以及日语和中文翻译中使用了生成式 AI。默认角色和皮肤图片也由 AI 生成，之后整理了背景和颜色。

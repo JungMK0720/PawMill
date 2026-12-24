@@ -117,4 +117,6 @@ You need Windows and [Rust](https://rustup.rs).
 - **Character art (images in `art/` and `docs/`):** CC BY 4.0 ([art/LICENSE](art/LICENSE))
 - **Third-party notices:** [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)
 
-The default character and skin art was created with generative AI, then edited to clean up the backgrounds and colors.
+## Use of generative AI
+
+Generative AI was used for this app's code, documentation, and Japanese and Chinese translations. The default character and skin images were made with AI, and their backgrounds and colors were cleaned up afterward.
