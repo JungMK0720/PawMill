@@ -119,6 +119,56 @@ fn write_value(key: &str, name: &str, value: Option<&[u16]>) -> bool {
     }
 }
 
+/// 이 프로세스의 실행 파일 경로. 알 수 없으면 비어 있다.
+fn process_path(pid: u32) -> String {
+    let mut buf = [0u16; 1024];
+    let mut len = buf.len() as u32;
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() || QueryFullProcessImageNameW(process, 0, buf.as_mut_ptr(), &mut len) == 0 {
+            len = 0;
+        }
+        CloseHandle(process);
+    }
+    String::from_utf16_lossy(&buf[..len as usize])
+}
+
+fn window_title(window: HWND) -> String {
+    let mut buf = [0u16; 512];
+    let len = unsafe { GetWindowTextW(window, buf.as_mut_ptr(), buf.len() as i32) };
+    String::from_utf16_lossy(&buf[..len.max(0) as usize])
+}
+
+/// Store 앱의 창을 대신 띄우는 Windows 프로그램인지. 이때는 창 제목으로만 앱을 구분할 수 있다.
+pub fn is_store_host(path: &str) -> bool {
+    path.to_lowercase().ends_with("\\applicationframehost.exe")
+}
+
+/// 창이 떠 있는 앱의 실행 파일 경로와 창 제목. 앞에 있는 창부터, 앱마다 하나씩 준다.
+/// 규칙을 추가할 때 고르는 용도이며 저장하지 않는다.
+pub fn running_apps() -> Vec<(String, String)> {
+    unsafe extern "system" fn each(window: HWND, out: LPARAM) -> BOOL {
+        let apps = &mut *(out as *mut Vec<(String, String)>);
+        let mut pid = 0;
+        GetWindowThreadProcessId(window, &mut pid);
+        let tool = GetWindowLongPtrW(window, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW != 0;
+        let owned = !GetWindow(window, GW_OWNER).is_null();
+        if pid != std::process::id() && IsWindowVisible(window) != 0 && !tool && !owned {
+            let (path, title) = (process_path(pid), window_title(window));
+            // 입력기처럼 화면에 없는데도 보인다고 답하는 Windows 부품
+            let part = path.to_lowercase().contains("\\windows\\systemapps\\");
+            let seen = apps.iter().any(|a| a.0 == path && !is_store_host(&path));
+            if !path.is_empty() && !title.is_empty() && !part && !seen {
+                apps.push((path, title));
+            }
+        }
+        1
+    }
+    let mut apps = vec![];
+    unsafe { EnumWindows(Some(each), &mut apps as *mut Vec<_> as LPARAM) };
+    apps
+}
+
 /// 맨 앞 창의 앱 경로. 같은 창이면 다시 묻지 않는다.
 #[derive(Default)]
 pub struct Foreground {
@@ -128,6 +178,11 @@ pub struct Foreground {
 }
 
 impl Foreground {
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: 앱 경로와 창 제목을 읽는 코드를 설정 창의 앱 고르기와 함께 씀
+     * Expected Effect: A rule made from the app list always matches the app it was made for
+     */
     pub fn update(&mut self) {
         unsafe {
             let window = GetForegroundWindow();
@@ -138,23 +193,12 @@ impl Foreground {
             }
             self.window = window as usize;
             self.pid = pid;
-            self.path.clear();
-            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-            if !process.is_null() {
-                let mut buf = [0u16; 1024];
-                let mut len = buf.len() as u32;
-                if QueryFullProcessImageNameW(process, 0, buf.as_mut_ptr(), &mut len) != 0 {
-                    self.path = String::from_utf16_lossy(&buf[..len as usize]);
-                }
-                CloseHandle(process);
-            }
+            self.path = process_path(pid);
         }
     }
 
     pub fn title(&self) -> String {
-        let mut buf = [0u16; 512];
-        let len = unsafe { GetWindowTextW(self.window as HWND, buf.as_mut_ptr(), buf.len() as i32) };
-        String::from_utf16_lossy(&buf[..len.max(0) as usize])
+        window_title(self.window as HWND)
     }
 
     pub fn is_lock_screen(&self) -> bool {

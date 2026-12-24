@@ -108,16 +108,16 @@ fn copy(to: &mut [u16], text: &str) {
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 크기를 배율 3단계에서 퍼센트로 바꾸고 화면에서 바꾸기, 처음 위치로, 영어 문구를 추가
- * Expected Effect: Users can pick a comfortable size and recover a misplaced window in their own language
+ * Purpose: 크기를 배율 3단계에서 퍼센트로 바꾸고 화면에서 바꾸기, 처음 위치로, 영어 문구, 실제 핫키를 추가
+ * Expected Effect: Users can pick a comfortable size, recover a misplaced window, and see the hotkey that works
  */
 /// 메뉴를 띄우고 고른 일을 한다. 메뉴가 떠 있는 동안에도 측정은 계속되어야 하므로
 /// `with_app` 바깥에서 기다린다.
 pub fn menu(window: HWND) {
-    let Some((head, hidden, paused, size)) = with_app(|a| {
+    let Some((head, hidden, paused, size, hotkey)) = with_app(|a| {
         let head =
             trf!("오늘 {}  ·  이번 주 {}", "Today {}  ·  This week {}", day::hm(a.today), day::hm(a.week));
-        (head, a.hidden, a.paused, a.shape.size as usize)
+        (head, a.hidden, a.paused, a.shape.size as usize, a.hotkey)
     }) else {
         return;
     };
@@ -133,7 +133,8 @@ pub fn menu(window: HWND) {
         AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, wide(&head).as_ptr());
         line();
         let show = if hidden { tr!("보이기", "Show") } else { tr!("감추기", "Hide") };
-        add(menu, SHOW, &format!("{show}\tCtrl+Alt+D"), false);
+        let hotkey = hotkey.map(|h| format!("\t{h}")).unwrap_or_default();
+        add(menu, SHOW, &format!("{show}{hotkey}"), false);
         add(menu, PAUSE, tr!("일시정지", "Pause"), paused);
         line();
         add(menu, DEX, tr!("도감", "Friends"), false);
@@ -192,11 +193,7 @@ pub fn menu(window: HWND) {
             unsafe { SetForegroundWindow(window) };
         }
         HOME => {
-            with_app(|a| {
-                a.state.position = None;
-                a.place();
-                a.save_shape();
-            });
+            with_app(App::home);
         }
         n if n > SIZE => {
             with_app(|a| a.resize((n - SIZE) as i32));
