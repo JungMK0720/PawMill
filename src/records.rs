@@ -198,7 +198,7 @@ impl Store {
 }
 
 /// 쓰는 도중 꺼져도 원래 파일이 남도록 새 파일을 만든 뒤 바꾼다.
-fn replace(path: &Path, text: &str) -> io::Result<()> {
+pub fn replace(path: &Path, text: &str) -> io::Result<()> {
     let tmp = path.with_extension("tmp");
     fs::write(&tmp, text)?;
     fs::rename(tmp, path)

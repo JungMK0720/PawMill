@@ -12,8 +12,9 @@ mod tray;
 mod ui;
 
 use pawmill::{
-    day, friends,
-    records::Store,
+    day,
+    friends::{self, FRIENDS},
+    records::{self, Store},
     render::{self, Scene, Sheet},
     rules::{Class, Config, DEFAULT_CONFIG},
     state::State,
@@ -41,6 +42,8 @@ const QUIT: usize = 3;
 const HOTKEY: i32 = 1;
 /// 두 번째로 실행된 앱이 먼저 실행된 앱에 보내는 신호
 const WM_SHOW_AGAIN: u32 = WM_APP + 1;
+/// 해금 말풍선을 보여주는 시간(틱)
+const GREETING: u32 = 15;
 const CLASS: &str = "PawMillWindow";
 
 /// 화면에 올릴 그림이 담긴 비트맵
@@ -139,6 +142,7 @@ struct App {
     store: Store,
     tracker: Tracker,
     foreground: Foreground,
+    /// 지금 달리는 동물(`state.friend()`)의 그림
     sheet: Sheet,
     surface: Surface,
     shown: Option<(Scene, String)>,
@@ -195,22 +199,60 @@ impl App {
         }
         self.mood = self.tracker.mood(now, &self.config.limits);
         self.count(now);
-        self.tray_update();
-        if self.notice.as_ref().is_some_and(|(_, until)| self.ticks >= *until) {
-            self.notice = None;
+        // 걷는 동안의 시간은 되돌려질 수 있으므로 확정된 뒤에 연다
+        if self.mood != Mood::Walk && self.state.unlock(self.total) {
+            self.save_state();
         }
+        self.tray_update();
 
         let covered = system::fullscreen() && !self.moving;
         if covered != self.covered {
             self.covered = covered;
             self.apply_visibility();
         }
+        self.update_notice();
+    }
+
+    /// 말풍선을 시간이 되면 지우고, 새로 열린 동물이 있으면 하나씩 알린다.
+    fn update_notice(&mut self) {
+        let visible = self.visible();
+        if let Some((_, until)) = &mut self.notice {
+            if !visible {
+                // 보이지 않는 동안은 시간이 흐르지 않는다
+                *until += 1;
+            } else if self.ticks >= *until {
+                self.notice = None;
+            }
+            return;
+        }
+        // 쉬는 동안은 보는 사람이 없을 수 있으므로 달릴 때 알린다
+        if visible && self.mood == Mood::Run {
+            if let Some(friend) = self.state.greet() {
+                self.notice = Some((friend.greeting(), self.ticks + GREETING));
+                self.save_state();
+            }
+        }
+    }
+
+    /// 달리는 동물을 바꾼다. 잠긴 동물은 고를 수 없다.
+    fn choose(&mut self, i: usize) {
+        let friend = &FRIENDS[i];
+        if i >= self.state.open_friends || friend.id == self.state.friend().id {
+            return;
+        }
+        let Ok(sheet) = friend.sheet() else { return };
+        self.sheet = sheet;
+        self.state.character = Some(friend.id.into());
+        self.save_state();
+        self.shown = None;
+        self.tray_icon();
+        self.draw();
     }
 
     fn count(&mut self, now: i64) {
         let (offset, hour) = (system::utc_offset(), self.config.day_start_hour);
         let spans = self.store.spans(&self.tracker.live(now), &self.config.limits);
-        let sum = |from| pawmill::records::total_in(&spans, from, i64::MAX);
+        let sum = |from| records::total_in(&spans, from, i64::MAX);
         self.today = sum(day::day_start(now, offset, hour));
         self.week = sum(day::week_start(now, offset, hour));
         self.total = self.store.older_total() + sum(i64::MIN);
@@ -282,7 +324,7 @@ impl App {
     }
 
     fn summary(&self) -> String {
-        let next = match friends::next(self.total) {
+        let next = match friends::next(self.state.open_friends, self.total) {
             Some((name, left)) => format!("{name}까지 {}", day::hm(left + 59)),
             None => "모두 열었어요!".into(),
         };
@@ -339,7 +381,7 @@ impl App {
     }
 
     fn save_state(&self) {
-        let _ = fs::write(self.dir.join("state.txt"), self.state.to_text());
+        let _ = records::replace(&self.dir.join("state.txt"), &self.state.to_text());
     }
 
     fn save_position(&mut self) {
@@ -515,9 +557,13 @@ fn main() {
     let config_time = fs::metadata(&config_path).and_then(|m| m.modified()).ok();
     let store = Store::open(&dir, &config.limits, keep_from(system::now(), &config))
         .unwrap_or_else(|e| fail(&format!("기록을 읽을 수 없습니다.\n{}\n{e}", dir.display())));
-    let state = fs::read_to_string(dir.join("state.txt")).map(|t| State::parse(&t)).unwrap_or_default();
-    let sheet = Sheet::from_png(include_bytes!("../art/characters/dog/sprites.png"))
-        .unwrap_or_else(|e| fail(&format!("캐릭터 그림을 읽을 수 없습니다.\n{e}")));
+    let state = fs::read(dir.join("state.txt")).unwrap_or_default();
+    let mut state = State::parse(&String::from_utf8_lossy(&state));
+    let spans = store.spans(&[], &config.limits);
+    let unlocked = state.unlock(store.older_total() + records::total_in(&spans, i64::MIN, i64::MAX));
+    let friend = state.friend();
+    state.character = Some(friend.id.into());
+    let sheet = friend.sheet().unwrap_or_else(|e| fail(&format!("캐릭터 그림을 읽을 수 없습니다.\n{e}")));
 
     unsafe {
         let instance = GetModuleHandleW(null());
@@ -576,6 +622,9 @@ fn main() {
             moving: false,
         };
         TASKBAR_CREATED.set(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()));
+        if unlocked {
+            app.save_state();
+        }
         app.place();
         app.tray_icon();
         app.tick();

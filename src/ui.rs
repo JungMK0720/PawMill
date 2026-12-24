@@ -203,6 +203,14 @@ pub fn default(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             DestroyWindow(window);
             return 0;
         }
+        // 배율이 다른 모니터로 옮기면 크기를 맞춘다
+        if msg == WM_DPICHANGED {
+            let r = &*(lp as *const RECT);
+            let (w, h) = (r.right - r.left, r.bottom - r.top);
+            SetWindowPos(window, null_mut(), r.left, r.top, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+            InvalidateRect(window, null(), 1);
+            return 0;
+        }
         DefWindowProcW(window, msg, wp, lp)
     }
 }
