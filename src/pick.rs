@@ -7,10 +7,8 @@
  * 별도 프로세스(`pawmill.exe --pick`)에서 띄우고 고른 경로만 돌려받는다.
  */
 
-// 통계, 설정 창이 완성되면 지운다
-#![allow(dead_code)]
-
-use crate::system::wide;
+use crate::system::{self, wide};
+use pawmill::day;
 use std::{
     ffi::{c_void, OsString},
     io::{Read, Write},
@@ -40,9 +38,15 @@ pub fn open(owner: HWND, title: &str, filter: (&str, &str)) -> Option<PathBuf> {
     ask(owner, "open", title, "", filter)
 }
 
-/// 저장할 곳을 고른다. 이미 있는 파일이면 Windows가 덮어쓸지 묻는다.
-pub fn save(owner: HWND, title: &str, name: &str, filter: (&str, &str)) -> Option<PathBuf> {
-    ask(owner, "save", title, name, filter)
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 통계 창과 설정 창이 따로 만들던 파일 이름을 한곳에서 만듦
+ * Expected Effect: CSV files and backups always get the same kind of name
+ */
+/// 저장할 곳을 고른다. 파일 이름에는 오늘 날짜를 넣고, 이미 있는 파일이면 Windows가 덮어쓸지 묻는다.
+pub fn save(owner: HWND, title: &str, filter: (&str, &str)) -> Option<PathBuf> {
+    let (y, m, d) = day::date(system::now(), system::utc_offset());
+    ask(owner, "save", title, &format!("PawMill-{y}-{m:02}-{d:02}.{}", filter.1), filter)
 }
 
 fn ask(owner: HWND, kind: &str, title: &str, name: &str, filter: (&str, &str)) -> Option<PathBuf> {

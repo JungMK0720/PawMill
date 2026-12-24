@@ -390,26 +390,15 @@ impl Stats {
         self.picked = new;
 
         for id in [START, END, ERASE] {
-            enable(window, id, at.is_some(), LIST);
+            ui::enable(window, id, at.is_some(), LIST);
         }
-        enable(window, PREV, v.first < v.from(), GRAPH);
-        enable(window, NEXT, v.from() + WEEK <= v.now.day, GRAPH);
+        ui::enable(window, PREV, v.first < v.from(), GRAPH);
+        ui::enable(window, NEXT, v.from() + WEEK <= v.now.day, GRAPH);
         ui::set_text(item(GRAPH), &v.name());
         unsafe {
             InvalidateRect(item(GRAPH), null(), 0);
             InvalidateRect(window, null(), 0);
         }
-    }
-}
-
-/// 초점이 있는 컨트롤을 끄면 키보드를 쓸 수 없게 되므로 먼저 `next`로 옮긴다.
-fn enable(window: HWND, id: i32, on: bool, next: i32) {
-    unsafe {
-        let control = GetDlgItem(window, id);
-        if !on && GetFocus() == control {
-            SetFocus(GetDlgItem(window, next));
-        }
-        EnableWindow(control, on as i32);
     }
 }
 
@@ -512,11 +501,8 @@ fn erase(window: HWND) {
 }
 
 fn export(window: HWND) {
-    let (y, m, d) = day::date(system::now(), system::utc_offset());
-    let name = trf!("총총 작업시간 {y}-{m:02}-{d:02}", "PawMill work time {y}-{m:02}-{d:02}");
-    let title = tr!("CSV 내보내기", "Export CSV");
     let filter = (tr!("CSV 파일", "CSV file"), "csv");
-    let Some(path) = pick::save(window, title, &format!("{name}.csv"), filter) else { return };
+    let Some(path) = pick::save(window, tr!("CSV 내보내기", "Export CSV"), filter) else { return };
     if let Some(Err(e)) = with_app(|a| a.export_csv(&path)) {
         ui::alert(window, &trf!("내보내지 못했습니다.\n{e}", "Could not export the file.\n{e}"));
     }
@@ -549,7 +535,7 @@ unsafe fn create(window: HWND) {
     label(tr!("끝", "End"), (428, 464, 64, 18));
     input(END, (428, 484, 64, 24));
     button(tr!("지우기", "Delete"), ERASE, (508, 483, 108, 26));
-    button(tr!("CSV 내보내기", "Export CSV"), EXPORT, (508, 576, 108, 26));
+    button(tr!("CSV 내보내기…", "Export CSV…"), EXPORT, (508, 576, 108, 26));
     fit_list(window);
 }
 
