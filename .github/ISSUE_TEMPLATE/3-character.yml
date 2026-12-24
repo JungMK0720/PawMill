@@ -1,6 +1,6 @@
 name: 캐릭터 보내기 / Share a character
 description: 그림만 있으면 됩니다. 코드는 몰라도 괜찮습니다. / Just bring your art. No coding needed.
-labels: [character]
+labels: ["종류 기능 · Feature", "영역 그림 · Art"]
 body:
   - type: markdown
     attributes:
