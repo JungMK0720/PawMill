@@ -24,8 +24,9 @@ use pawmill::{
 };
 use std::{
     cell::{Cell, RefCell},
-    fs, io,
+    env, fs, io,
     mem::{replace, take, transmute, zeroed},
+    os::windows::process::CommandExt,
     path::Path,
     process::Command,
     ptr::{null, null_mut},
@@ -1043,7 +1044,10 @@ fn erase(window: HWND) {
 
 /// 폴더나 웹 주소를 연다. 이 앱에서 직접 열면 메모리가 늘어난 채로 남으므로 탐색기에 맡긴다.
 fn explore(window: HWND, target: &Path) {
-    if let Err(e) = Command::new("explorer.exe").arg(target).spawn() {
+    // 이름만 적으면 이 앱과 같은 폴더에 있는 파일이 먼저 실행된다
+    let explorer = Path::new(&env::var_os("windir").unwrap_or_default()).join("explorer.exe");
+    // 따옴표가 없으면 탐색기는 쉼표에서 경로를 나눈다
+    if let Err(e) = Command::new(explorer).raw_arg(format!("\"{}\"", target.display())).spawn() {
         ui::alert(window, &trf!("열지 못했습니다.\n\n{e}", "Couldn't open it.\n\n{e}"));
     }
 }
