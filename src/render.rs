@@ -189,7 +189,7 @@ fn motion(workout: Workout, run: bool, step: usize) -> (usize, usize) {
         Workout::Treadmill if run => (step % 4, step * 3 % 12),
         Workout::Treadmill => (WALK + step / 3 % 2, step % 12),
         // 두 걸음에 비탈 24칸
-        Workout::Hike => (slow(2) / 2 % 4, slow(2) % 56),
+        Workout::Hike => (slow(2) / 2 % 4, slow(2) % 24),
         Workout::Bike => (slow(3) % 4, slow(3) % 12),
         // 두 장면에 계단 하나
         Workout::Stairs => {
@@ -555,6 +555,19 @@ mod tests {
             let cover = |s: &[u32]| s.iter().map(|p| (p >> 24) as u64).sum::<u64>() * 1000 / s.len() as u64;
             assert!(cover(&out).abs_diff(cover(&one)) <= 1000, "{percent}%");
         }
+    }
+
+    /// 나무는 조금씩 뒤로 흘러야 한다. 갑자기 나타나거나 사라지면 안 된다.
+    #[test]
+    fn trees_never_pop() {
+        let p = Paint::default();
+        let leaves = |step| {
+            let mut c = Canvas(vec![0; W * H]);
+            gear::draw(&mut c, &p, Workout::Hike, motion(Workout::Hike, true, step).1, false);
+            c.0.iter().filter(|&&color| color == p.leaf).count()
+        };
+        let seen: Vec<_> = (0..60).map(leaves).collect();
+        assert!(seen.windows(2).all(|s| s[0].abs_diff(s[1]) < 100), "{seen:?}");
     }
 
     /// 모든 상태를 그려 `target/scenes.png`로 저장한다. 눈으로 확인할 때 쓴다.
