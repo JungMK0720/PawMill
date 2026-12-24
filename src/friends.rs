@@ -4,7 +4,7 @@
  * Purpose: 도감에 있는 동물과 해금 시간
  */
 
-use crate::{render::Sheet, tr, workout::Workout};
+use crate::{lang, render::Sheet, workout::Workout};
 
 /*
  * Fixed: 24DEC2026
@@ -56,7 +56,7 @@ pub static FRIENDS: &[Friend] = &[
 
 impl Friend {
     pub fn name(&self) -> &'static str {
-        tr!(self.names.0, self.names.1)
+        lang::pick(self.names.0, self.names.1)
     }
 
     /// 이 운동을 하는 그림이 있는지

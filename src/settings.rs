@@ -15,7 +15,7 @@ use crate::{
 use pawmill::{
     day,
     hotkey::{self, Hotkey},
-    lang::{self, Language},
+    lang::{self, Lang, Language},
     records::{total_in, Limits},
     rules::{self, By, Rule, KEYS},
     shape,
@@ -107,7 +107,8 @@ const OPEN_FOLDER: i32 = 68;
 const ERASE: i32 = 69;
 const WEBSITE: i32 = 70;
 
-const LANGUAGES: [Language; 3] = [Language::Auto, Language::Korean, Language::English];
+const LANGUAGES: [Language; 3] =
+    [Language::Auto, Language::Only(Lang::Korean), Language::Only(Lang::English)];
 const MINUTE_KEYS: [&str; 3] = ["idle_minutes", "reading_minutes", "meeting_minutes"];
 /// 지난 7일을 다시 계산해 보여줄 기준(분)
 const COMPARED: [i64; 3] = [3, 5, 10];
@@ -165,18 +166,21 @@ pub fn open() {
 }
 
 fn pages() -> [&'static str; 5] {
-    tr!(
-        ["일반", "측정", "앱 분류", "데이터", "정보"],
-        ["General", "Time tracking", "App rules", "Data", "About"]
-    )
+    [
+        tr!("일반", "General"),
+        tr!("측정", "Time tracking"),
+        tr!("앱 분류", "App rules"),
+        tr!("데이터", "Data"),
+        tr!("정보", "About"),
+    ]
 }
 
 /// 규칙의 분류와 종류. `KEYS`와 같은 순서다.
 fn rule_names() -> [[&'static str; 3]; 2] {
-    tr!(
-        [["제외", "읽기", "회의"], ["앱 이름", "창 제목 단어", "폴더 경로"]],
-        [["Excluded", "Reading", "Meeting"], ["App name", "Word in title", "Folder path"]]
-    )
+    [
+        [tr!("제외", "Excluded"), tr!("읽기", "Reading"), tr!("회의", "Meeting")],
+        [tr!("앱 이름", "App name"), tr!("창 제목 단어", "Word in title"), tr!("폴더 경로", "Folder path")],
+    ]
 }
 
 // 컨트롤 다루기
@@ -379,7 +383,7 @@ fn time_page(window: HWND) {
         "Time without input still counts as work, up to these limits."
     );
     note(window, HINT, about, (X, 54, W, 20));
-    let names = tr!(["일반(&G)", "읽기(&R)", "회의(&M)"], ["&General", "&Reading", "&Meeting"]);
+    let names = [tr!("일반(&G)", "&General"), tr!("읽기(&R)", "&Reading"), tr!("회의(&M)", "&Meeting")];
     for (i, name) in names.into_iter().enumerate() {
         let (i, y) = (i as i32, 82 + 32 * i as i32);
         label(window, name, (X, y, 76));
@@ -405,7 +409,7 @@ fn time_page(window: HWND) {
     note(window, HINT, about, (X, 244, W, 36));
 
     label(window, tr!("하루 시작 시각(&D)", "&Day starts at"), (X, 304, 130));
-    let hours: Vec<String> = (0..24).map(|h| trf!("{h}시", "{h}:00")).collect();
+    let hours: Vec<String> = (0..24).map(|h| trf!("{}시", "{}:00", h)).collect();
     choices(window, DAY_START, &hours, (FIELD, 304, 88));
     let about = tr!(
         "이 시각이 되기 전에 한 일은 전날로 셉니다.",
@@ -420,7 +424,7 @@ fn rules_page(window: HWND) {
         "Apps without a rule count as General. Excluded wins over other rules.\nWords in the title only apply to browsers."
     );
     note(window, HINT, about, (X, 52, W, 38));
-    let heads = tr!(["분류", "종류", "내용"], ["Category", "Match by", "Value"]);
+    let heads = [tr!("분류", "Category"), tr!("종류", "Match by"), tr!("내용", "Value")];
     for (text, (x, w)) in heads.into_iter().zip(COLUMNS) {
         note(window, HINT, text, (X + 2 + x, 96, w, 20));
     }
@@ -495,30 +499,29 @@ fn about_page(window: HWND) {
     label(window, REPOSITORY, (X, 104, W));
     button(window, WEBSITE, tr!("GitHub에서 보기(&G)", "View on &GitHub"), (X, 134, 148));
 
-    let sections = tr!(
-        [
-            ("라이선스", "코드는 GPL-3.0, 그림은 CC BY 4.0입니다.\n그림은 생성형 AI로 만들었습니다."),
-            (
-                "저장하는 것",
-                "작업한 시간, 입력이 없던 시간, 앱 분류, 열린 동물, 설정\n내 PC에만 저장하고, 연동을 켜면 고른 폴더에도 저장합니다."
+    let sections = [
+        (
+            tr!("라이선스", "Licenses"),
+            tr!(
+                "코드는 GPL-3.0, 그림은 CC BY 4.0입니다.\n그림은 생성형 AI로 만들었습니다.",
+                "Code: GPL-3.0. Artwork: CC BY 4.0.\nThe artwork was made with generative AI."
             ),
-            (
-                "저장하지 않는 것",
-                "키 입력, 창 제목, 어떤 앱을 썼는지\n직접 추가한 분류 규칙만 설정에 남습니다."
-            ),
-        ],
-        [
-            ("Licenses", "Code: GPL-3.0. Artwork: CC BY 4.0.\nThe artwork was made with generative AI."),
-            (
-                "What PawMill stores",
+        ),
+        (
+            tr!("저장하는 것", "What PawMill stores"),
+            tr!(
+                "작업한 시간, 입력이 없던 시간, 앱 분류, 열린 동물, 설정\n내 PC에만 저장하고, 연동을 켜면 고른 폴더에도 저장합니다.",
                 "Work and idle time, app categories, unlocked friends, and settings.\nIt all stays on this PC, plus the sync folder if you choose one."
             ),
-            (
-                "What PawMill never stores",
+        ),
+        (
+            tr!("저장하지 않는 것", "What PawMill never stores"),
+            tr!(
+                "키 입력, 창 제목, 어떤 앱을 썼는지\n직접 추가한 분류 규칙만 설정에 남습니다.",
                 "Keystrokes, window titles, or which apps you used.\nOnly the app rules you add yourself are kept in the settings."
             ),
-        ]
-    );
+        ),
+    ];
     for (i, (title, text)) in sections.into_iter().enumerate() {
         let y = 184 + 84 * i as i32;
         section(window, title, y);
@@ -643,7 +646,7 @@ fn compare(window: HWND, limits: Limits, day_start_hour: i64) {
     for (i, general) in COMPARED.into_iter().enumerate() {
         let spans = history.as_ref().map(|h| h.spans(&Limits { general: general * 60, ..limits }));
         let total = spans.map_or("-".into(), |s| day::hm(total_in(&s, from, now)));
-        show(item(window, COMPARE + i as i32), &trf!("{general}분  ·  {total}", "{general} min  ·  {total}"));
+        show(item(window, COMPARE + i as i32), &trf!("{}분  ·  {}", "{} min  ·  {}", general, total));
     }
 }
 
@@ -708,13 +711,13 @@ fn show_data(window: HWND) {
         Status::Ok { at, peers } => {
             let peers = match peers {
                 1 => tr!("다른 PC 1대", "1 other PC").into(),
-                n => trf!("다른 PC {n}대", "{n} other PCs"),
+                n => trf!("다른 PC {}대", "{} other PCs", n),
             };
             (format!("{} · {peers}", last(at)), false)
         }
         Status::Failed { reason, last: at } => {
             let at = at.map(|at| format!("\n{}", last(at))).unwrap_or_default();
-            (trf!("연동하지 못했습니다. {reason}{at}", "Couldn't sync. {reason}{at}"), true)
+            (trf!("연동하지 못했습니다. {}{}", "Couldn't sync. {}{}", reason, at), true)
         }
     };
     tell(window, SYNC_NOTE, &text, problem);
@@ -722,19 +725,13 @@ fn show_data(window: HWND) {
 
 /// "오늘 14:32"처럼 적는다. 오늘이 아니면 날짜를 적는다.
 fn moment(at: i64) -> String {
-    const MONTHS: [&str; 12] =
-        ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let offset = system::utc_offset();
     let clock = day::hm((at + offset).rem_euclid(86_400));
     let date @ (_, month, day) = day::date(at, offset);
     if date == day::date(system::now(), offset) {
-        return trf!("오늘 {clock}", "today at {clock}");
+        return trf!("오늘 {}", "today at {}", clock);
     }
-    if lang::english() {
-        format!("{} {day} at {clock}", MONTHS[month as usize - 1])
-    } else {
-        format!("{month}월 {day}일 {clock}")
-    }
+    trf!("{}월 {}일 {}", "{} {} at {}", lang::month(month), day, clock)
 }
 
 // 바꾸고 저장하기
@@ -760,7 +757,7 @@ fn saved(window: HWND, result: io::Result<()>) -> bool {
     };
     dialog::alert(
         window,
-        &trf!("설정을 저장하지 못했습니다.\n\n{why}", "Couldn't save the setting.\n\n{why}"),
+        &trf!("설정을 저장하지 못했습니다.\n\n{}", "Couldn't save the setting.\n\n{}", why),
     );
     false
 }
@@ -783,10 +780,11 @@ fn typed(window: HWND, id: i32) {
         v.editing
     });
     if value.is_some() {
-        let about = tr!(
-            ["규칙이 없는 모든 앱", "PDF, 문서", "맨 앞에 있는 동안만"],
-            ["Every app without a rule", "PDFs and documents", "Only while it's in front"]
-        );
+        let about = [
+            tr!("규칙이 없는 모든 앱", "Every app without a rule"),
+            tr!("PDF, 문서", "PDFs and documents"),
+            tr!("맨 앞에 있는 동안만", "Only while it's in front"),
+        ];
         tell(window, MINUTES_NOTE + i as i32, about[i], false);
     }
     if editing == Some(id) {
@@ -825,8 +823,9 @@ fn set_hotkey(window: HWND, new: Option<Hotkey>) {
     })
     .flatten();
     let taken = trf!(
-        "{text}\n다른 앱이 쓰고 있어 바꾸지 않았습니다.",
-        "{text}\nAnother app is using it. Nothing was changed."
+        "{}\n다른 앱이 쓰고 있어 바꾸지 않았습니다.",
+        "{}\nAnother app is using it. Nothing was changed.",
+        text
     );
     with_view(|v| v.hotkey_problem = result.is_none().then_some(taken));
     refresh(window, false);
@@ -970,7 +969,7 @@ fn export(window: HWND, csv: bool) {
         ),
         Some(Err(e)) => dialog::alert(
             window,
-            &trf!("파일을 저장하지 못했습니다.\n\n{e}", "Couldn't save the file.\n\n{e}"),
+            &trf!("파일을 저장하지 못했습니다.\n\n{}", "Couldn't save the file.\n\n{}", e),
         ),
         None => {}
     }
@@ -995,13 +994,14 @@ fn restore(window: HWND) {
             false,
         ),
         Some(Ok(n)) => {
-            tell(window, DATA_NOTE, &trf!("백업에서 기록 {n}개를 더했습니다.", "Records added: {n}"), false)
+            tell(window, DATA_NOTE, &trf!("백업에서 기록 {}개를 더했습니다.", "Records added: {}", n), false)
         }
         Some(Err(e)) => dialog::alert(
             window,
             &trf!(
-                "백업을 불러오지 못했습니다. 지금 기록은 그대로입니다.\n\n{e}",
-                "Couldn't import the backup. Your current records haven't changed.\n\n{e}"
+                "백업을 불러오지 못했습니다. 지금 기록은 그대로입니다.\n\n{}",
+                "Couldn't import the backup. Your current records haven't changed.\n\n{}",
+                e
             ),
         ),
         None => {}
@@ -1031,8 +1031,9 @@ fn erase(window: HWND) {
         Some(Err(e)) => dialog::alert(
             window,
             &trf!(
-                "지우지 못했습니다. 기록은 그대로입니다.\n\n{e}",
-                "Couldn't delete the records. Nothing was changed.\n\n{e}"
+                "지우지 못했습니다. 기록은 그대로입니다.\n\n{}",
+                "Couldn't delete the records. Nothing was changed.\n\n{}",
+                e
             ),
         ),
         None => {}
@@ -1045,7 +1046,7 @@ fn explore(window: HWND, target: &Path) {
     let explorer = Path::new(&env::var_os("windir").unwrap_or_default()).join("explorer.exe");
     // 따옴표가 없으면 탐색기는 쉼표에서 경로를 나눈다
     if let Err(e) = Command::new(explorer).raw_arg(format!("\"{}\"", target.display())).spawn() {
-        dialog::alert(window, &trf!("열지 못했습니다.\n\n{e}", "Couldn't open it.\n\n{e}"));
+        dialog::alert(window, &trf!("열지 못했습니다.\n\n{}", "Couldn't open it.\n\n{}", e));
     }
 }
 
@@ -1069,9 +1070,9 @@ fn command(window: HWND, id: i32, code: u32) {
         (LANGUAGE, CBN_SELCHANGE | CBN_CLOSEUP) => {
             let now = with_app(|a| a.config.language);
             if let Some(new) = picked().map(|i| LANGUAGES[i]).filter(|&l| Some(l) != now) {
-                let english = lang::english();
+                let before = lang::now();
                 save(window, "language", new.id());
-                REOPENING.set(lang::english() != english);
+                REOPENING.set(lang::now() != before);
             }
         }
         (SIZE, CBN_SELCHANGE | CBN_CLOSEUP) => {

@@ -63,7 +63,7 @@ fn icon(app: &App) -> HICON {
 impl App {
     fn tip(&self) -> String {
         let paused = if self.paused { tr!(" (일시정지)", " (paused)") } else { "" };
-        trf!("총총 오늘 {}{paused}", "PawMill today {}{paused}", day::hm(self.today))
+        trf!("총총 오늘 {}{}", "PawMill today {}{}", day::hm(self.today), paused)
     }
 
     /// 아이콘을 만들거나 동물이 바뀌었을 때 다시 만든다.

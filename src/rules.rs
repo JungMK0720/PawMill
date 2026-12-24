@@ -22,36 +22,56 @@ pub enum Class {
  */
 /// 처음 실행할 때 만들어 주는 설정 파일
 pub fn default_config() -> String {
-    let notes = tr!(
-        [
+    let notes = [
+        tr!(
             "총총 설정. 저장하면 몇 초 안에 반영됩니다.",
+            "PawMill settings. Changes take effect a few seconds after you save."
+        ),
+        tr!(
             "'#'으로 시작하는 줄은 설명입니다.",
+            "Lines that start with '#' are notes."
+        ),
+        tr!(
             "화면 언어(auto/ko/en). auto는 Windows 표시 언어를 따릅니다.",
+            "Display language (auto/ko/en). auto follows the Windows display language."
+        ),
+        tr!(
             "입력이 없어도 작업으로 인정하는 시간(분)",
+            "Minutes without input that still count as work"
+        ),
+        tr!(
             "하루가 바뀌는 시각(0~23)",
+            "The hour when a new day starts (0-23)"
+        ),
+        tr!(
             "여러 PC의 기록을 합칠 폴더. OneDrive처럼 PC끼리 동기화되는 폴더의 전체 경로를 적습니다.",
+            "Folder for combining records from several PCs. Use the full path of a folder that syncs, such as OneDrive."
+        ),
+        tr!(
             "비어 있으면 연동하지 않습니다.",
+            "Leave it empty to keep syncing off."
+        ),
+        tr!(
             "하루 한 번 새 버전을 확인하고 다음 실행 때 적용합니다(on/off). GitHub 배포본에만 해당합니다.",
+            "Check for a new version once a day and apply it at the next start (on/off). GitHub downloads only."
+        ),
+        tr!(
             "러닝머신을 감추고 보이는 핫키. Ctrl, Alt, Win 중 하나와 글자, 숫자, F1~F24를 적습니다. 비우면 쓰지 않습니다.",
+            "Hotkey that hides and shows the treadmill: Ctrl, Alt, or Win with a letter, digit, or F1-F24. Leave it empty for none."
+        ),
+        tr!(
             "앱은 실행 파일 이름, title은 브라우저 창 제목에 든 단어입니다.",
+            "app is the name of an exe file, title is a word in the browser window title."
+        ),
+        tr!(
             "같은 항목을 여러 줄 적을 수 있습니다. 제외가 다른 분류보다 우선합니다.",
+            "You can repeat a key on several lines. Exclusions win over every other rule."
+        ),
+        tr!(
             "이 경로에서 실행된 앱은 게임으로 보고 제외합니다.",
-        ],
-        [
-            "PawMill settings. Changes take effect a few seconds after you save.",
-            "Lines that start with '#' are notes.",
-            "Display language (auto/ko/en). auto follows the Windows display language.",
-            "Minutes without input that still count as work",
-            "The hour when a new day starts (0-23)",
-            "Folder for combining records from several PCs. Use the full path of a folder that syncs, such as OneDrive.",
-            "Leave it empty to keep syncing off.",
-            "Check for a new version once a day and apply it at the next start (on/off). GitHub downloads only.",
-            "Hotkey that hides and shows the treadmill: Ctrl, Alt, or Win with a letter, digit, or F1-F24. Leave it empty for none.",
-            "app is the name of an exe file, title is a word in the browser window title.",
-            "You can repeat a key on several lines. Exclusions win over every other rule.",
-            "Apps started from these folders are treated as games and excluded.",
-        ]
-    );
+            "Apps started from these folders are treated as games and excluded."
+        ),
+    ];
     let [about, hash, language, idle, day, sync, off, update, hotkey, app, repeat, games] = notes;
     format!(
         r"# {about}
@@ -361,6 +381,7 @@ pub fn remove(text: &str, key: &str, value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lang::Lang;
     const CHROME: &str = r"C:\Program Files\Google\Chrome\Application\chrome.exe";
 
     #[test]
@@ -386,8 +407,8 @@ mod tests {
     #[test]
     fn language_follows_windows_unless_chosen() {
         assert_eq!(Config::default().language, Language::Auto);
-        assert_eq!(Config::parse("language = EN").language, Language::English);
-        assert_eq!(Config::parse("language = ko\nlanguage = 한국어").language, Language::Korean);
+        assert_eq!(Config::parse("language = EN").language, Language::Only(Lang::English));
+        assert_eq!(Config::parse("language = ko\nlanguage = 한국어").language, Language::Only(Lang::Korean));
     }
 
     #[test]

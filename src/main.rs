@@ -379,7 +379,7 @@ impl App {
         if !self.set_hotkey(self.config.hotkey) && self.config.hotkey != hotkey {
             self.hotkey_notice();
         }
-        if lang::set(self.config.language.is_english(system::korean())) {
+        if lang::set(self.config.language.resolve(system::language())) {
             // 열려 있는 창은 `with_app` 바깥에서 다시 연다
             unsafe { PostMessageW(self.window, WM_LANGUAGE, 0, 0) };
         }
@@ -489,7 +489,7 @@ impl App {
             }
             None => tr!("모두 열었어요!", "Everything unlocked!").into(),
         };
-        trf!("이번 주 {}\n{next}", "This week {}\n{next}", day::hm(self.week))
+        trf!("이번 주 {}\n{}", "This week {}\n{}", day::hm(self.week), next)
     }
 
     /*
@@ -963,7 +963,7 @@ fn main() {
     }
 
     // 설정을 읽기 전에는 Windows 표시 언어를 따른다
-    lang::set(!system::korean());
+    lang::set(system::language());
     let dir = options.data.unwrap_or_else(|| match preview {
         Some(_) => std::env::temp_dir().join("PawMill-preview"),
         None => data_dir(),
@@ -974,9 +974,10 @@ fn main() {
     let config_path = dir.join("config.txt");
     if let Err(e) = fs::create_dir_all(&dir) {
         fail(&trf!(
-            "기록 폴더를 만들 수 없습니다.\n{}\n{e}",
-            "Could not create the data folder.\n{}\n{e}",
-            dir.display()
+            "기록 폴더를 만들 수 없습니다.\n{}\n{}",
+            "Could not create the data folder.\n{}\n{}",
+            dir.display(),
+            e
         ));
     }
     let first_run = !config_path.exists();
@@ -984,15 +985,16 @@ fn main() {
         let _ = fs::write(&config_path, default_config());
     }
     let config = fs::read_to_string(&config_path).map_or_else(|_| Config::default(), |t| Config::parse(&t));
-    lang::set(config.language.is_english(system::korean()));
+    lang::set(config.language.resolve(system::language()));
     let config_time = fs::metadata(&config_path).and_then(|m| m.modified()).ok();
     let now = system::now();
     let week = keep_from(now, &config);
     let mut store = Store::open(&dir, rules(&config), week, now).unwrap_or_else(|e| {
         fail(&trf!(
-            "기록을 읽을 수 없습니다.\n{}\n{e}",
-            "Could not read your records.\n{}\n{e}",
-            dir.display()
+            "기록을 읽을 수 없습니다.\n{}\n{}",
+            "Could not read your records.\n{}\n{}",
+            dir.display(),
+            e
         ))
     });
     let state = fs::read(dir.join("state.txt")).unwrap_or_default();
@@ -1015,7 +1017,7 @@ fn main() {
         None => friend.sheet(workout),
     });
     let sheet = sheet.unwrap_or_else(|e| {
-        fail(&trf!("캐릭터 그림을 읽을 수 없습니다.\n{e}", "Could not read the character image.\n{e}"))
+        fail(&trf!("캐릭터 그림을 읽을 수 없습니다.\n{}", "Could not read the character image.\n{}", e))
     });
     let preview = preview.ok().flatten();
 
