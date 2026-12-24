@@ -1,4 +1,10 @@
-//! 입력 시각을 받아 활동 구간을 만든다. 약 1초마다 `tick`을 부른다.
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 입력 시각으로 활동 구간 만들기
+ *
+ * 약 1초마다 `tick`을 부른다.
+ */
 
 use crate::{
     records::{Kind, Limits, Record},

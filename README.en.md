@@ -1,0 +1,106 @@
+<h1 align="center">PawMill</h1>
+
+<p align="center">A free, open-source Windows app that automatically tracks how many hours you work on your PC each day.</p>
+
+<p align="center"><a href="README.md">한국어</a> · English</p>
+
+<p align="center">
+  <img src="docs/cast.en.gif" width="760" alt="Five pixel-art animals (dog, rabbit, pig, chicken, and cow) each running on a treadmill">
+</p>
+
+Track your workday automatically with no start or stop button. As your hours add up, new pixel-art animals unlock in your collection.
+
+- The animal runs while you work, walks during short breaks, and falls asleep when you are away for a while. If you use excluded apps like YouTube or games, it sits down to rest.
+- The treadmill display shows today's work time, such as "TODAY 3:42".
+- On first launch, it asks whether to start with Windows.
+- Windows only (tested on Windows 11). The interface is available in Korean and English.
+
+## Download
+
+Feature development is complete, and the first release is being prepared. There is no downloadable file yet, so for now you can follow [Build from source](#build-from-source).
+
+## Features
+
+- **Lightweight.** Uses about 2 MB of memory during normal use, as shown in Task Manager.
+- **Stays out of the way.** Clicks pass right through the treadmill to the window behind it, and it hides automatically during full-screen mode.
+- **No install needed.** Runs as a single executable file with no login and no server.
+- **Statistics window.** View totals for today, this week, this month, and all time, plus a 7-day chart and hourly activity. You can remove mistakenly counted time (you cannot add time manually) and export your records as CSV.
+- **Multi-PC sync (off by default).** Pick a sync folder that appears as a regular folder on your PC, such as OneDrive, Google Drive, or Dropbox, to merge your logs. Time spent on two PCs at once is counted only once.
+
+| Collection | Statistics | Settings |
+| :---: | :---: | :---: |
+| <img src="docs/images/en-dex.png" width="250" alt="Collection window showing dog, rabbit, pig, chicken, cow, and the To Be Opened slot"> | <img src="docs/images/en-stats.png" width="250" alt="Statistics window showing today, weekly, monthly, and total hours with a 7-day chart and hourly activity"> | <img src="docs/images/en-settings.png" width="250" alt="Settings window for time thresholds, app categories, shortcuts, and multi-PC sync"> |
+
+## Animal collection
+
+New animals unlock as your total work hours add up. The last slot is open so anyone can draw and contribute a new character.
+
+| Animal | Unlocks at |
+| --- | --- |
+| Dog | From the start |
+| Rabbit | 10 hours |
+| Pig | 30 hours |
+| Chicken | 100 hours |
+| Cow | 300 hours |
+| To Be Opened | Open for new characters |
+
+## How time is counted
+
+| Activity | Counted? |
+| --- | --- |
+| Typing, clicks, mouse movement, scrolling | Counted |
+| Hands off for 5 minutes or less | Counted |
+| Away for more than 5 minutes | Whole break excluded |
+| Reading a PDF with no input | Counted up to 10 minutes; excluded entirely if longer |
+| Video call with no input | Counted up to 60 minutes |
+| YouTube, Netflix, games | Excluded |
+| Screen lock, sleep | Stops immediately |
+
+- For example, if you pause to think for 4 minutes and come back, all 4 minutes count. If you are away for 20 minutes, all 20 minutes are excluded.
+- Games are detected from game install folders such as Steam. You can add any missed games in settings.
+- A new day starts at 4 a.m., so late-night work stays on the same day.
+- You can change the time thresholds in settings, and past records are recalculated.
+- You can also edit app categories (excluded apps, reading apps, and meeting apps) in settings. Those changes apply from that point on.
+
+## How to use
+
+Just leave PawMill running in the background. When you need to check or adjust something, use the controls below.
+
+| Action | How |
+| --- | --- |
+| Check this week's hours and time left until the next animal | Hover over the treadmill |
+| Move the treadmill | Hold `Ctrl+Alt` and drag |
+| Resize (75% to 400%) | Hold `Ctrl+Alt` and scroll or drag a corner |
+| Hide or show | Press `Ctrl+Alt+D` (changeable in settings) |
+
+Collection, statistics, settings, pause, and quit are in the tray icon menu on the right side of the taskbar. If you do not see the icon, click `^` on the taskbar.
+
+## Privacy
+
+- PawMill does not collect or store keystrokes, app names, window titles, or screenshots.
+- The only records it keeps are when you worked and when you rested, saved on your PC. Nothing is sent to the developer.
+- If you turn on multi-PC sync, the same records are also saved to the folder you choose.
+- The app connects to the internet only to check for and download updates, and you can turn this off in settings. See the [Privacy policy](docs/PRIVACY.md#privacy-policy) for details.
+
+## Build from source
+
+You need Windows and [Rust](https://rustup.rs).
+
+1. Download the [repository](https://github.com/JungMK0720/PawMill).
+2. Run `cargo build --release` inside the repository folder.
+3. The single file `target\release\pawmill.exe` is all you need to run PawMill.
+
+## Contributing
+
+- **Characters:** One image and one line of code are enough to add a new animal. If you do not code, just post the image in an issue. You can drag an image file onto `pawmill.exe` to preview it on the treadmill. See [Adding a character](docs/CHARACTERS.md#adding-a-character) for details.
+- **Bugs and ideas:** Post them on [GitHub Issues](https://github.com/JungMK0720/PawMill/issues).
+- **Code:** Read the [Contributing guide](CONTRIBUTING.md#contributing-to-pawmill) first.
+- **Background and decisions:** See the [Project plan](docs/PLAN.md) (Korean only).
+
+## License
+
+- **Code:** GPL-3.0 ([LICENSE](LICENSE))
+- **Character art (images in `art/` and `docs/`):** CC BY 4.0 ([art/LICENSE](art/LICENSE))
+- **Third-party notices:** [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)
+
+The default character art was created with generative AI, then edited to clean up the backgrounds and colors.
