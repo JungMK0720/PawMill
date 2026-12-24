@@ -36,6 +36,7 @@ pub const TEXT: super::Table = &[
     ("Hotkey already in use\nChange it in Settings", "ホットキーは使用中です\n設定で変更してください"),
     ("New friend: {}\nMeet it in Collection", "{}が来ました！\n図鑑で会えます"),
     ("New workout: {}\nPick it in Collection", "{}を解放！\n図鑑で選べます"),
+    ("New skin: {}\nPick it in Collection", "{}を解放！\n図鑑で選べます"),
 
     // 동물과 운동
     ("Dog", "イヌ"),
@@ -159,6 +160,20 @@ pub const TEXT: super::Table = &[
     ("Checks once a day and updates the next time PawMill starts.", "1 日 1 回新しいバージョンを確認し、次の起動時に適用します。"),
     ("Microsoft Store keeps this app up to date.", "Microsoft Store が自動的に更新します。"),
     ("Not available in this build.\nOnly the version from GitHub updates itself.", "自分でビルドしたアプリでは使えません。\nGitHub で配布しているアプリだけが自動更新されます。"),
+
+    // 설정: 화면
+    ("Appearance", "表示"),
+    ("S&kin", "スキン(&K)"),
+    ("{} (unlocks at {} hours)", "{}（作業 {} 時間で解放）"),
+    ("Still locked. {} of work to go.", "まだロックされています。あと {} の作業で解放されます。"),
+    ("Changes the windows, messages, and equipment.", "ウィンドウ、通知、運動器具の見た目が変わります。"),
+    ("Night is on because Windows is dark.\nPick another skin to keep that one instead.", "Windows がダークモードなので「夜」を使っています。\n別のスキンを選ぶと、そのスキンを使い続けます。"),
+    ("Windows colors are used in high contrast mode.", "ハイコントラストでは Windows の色を使います。"),
+    ("Use the &Night skin when Windows is dark", "Windows がダークモードのときは「夜」を使う(&N)"),
+    ("Open skin &folder", "スキンフォルダー(&F)"),
+    ("Put a skin you made in this folder\nand it appears in the list above.", "自作のスキンをこのフォルダーに入れると、\n上の一覧に表示されます。"),
+    ("This skin may be hard to read\n\nIts text and background colors are too similar. Use it anyway?", "文字が読みにくいかもしれません\n\nこのスキンは文字と背景の色が似ています。\nそれでも使いますか？"),
+    ("Use anyway", "それでも使う"),
 
     // 설정: 측정
     ("Time without input still counts as work, up to these limits.", "入力がなくても、この時間までは作業として数えます。"),

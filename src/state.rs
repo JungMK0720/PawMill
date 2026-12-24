@@ -17,7 +17,7 @@ use std::mem::replace;
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 배율 대신 퍼센트 크기를 저장하고, 열린 동물 수 대신 가장 길었던 누적 시간을 기억해 동물과 운동을 함께 엶. 고른 스킨도 기억함
+ * Purpose: 배율 대신 퍼센트 크기를 저장하고, 열린 동물 수 대신 가장 길었던 누적 시간을 기억해 동물과 운동을 함께 엶. 고른 스킨과 어두운 모드를 따라갈지도 기억함
  * Expected Effect: Anything unlocked stays unlocked even after records are erased, and new kinds of unlocks need no new counters
  */
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -31,6 +31,8 @@ pub struct State {
     pub workout: Option<String>,
     /// 고른 스킨의 이름표 (`paper`, `night` 등)
     pub skin: Option<String>,
+    /// Windows가 어두운 모드여도 밤 스킨으로 바꾸지 않을지
+    pub ignore_dark: bool,
     /// 가장 길었던 누적 작업시간(초). 기록이 줄어도 줄지 않는다.
     best: i64,
     /// 열렸다고 이미 알린 것의 이름표
@@ -59,6 +61,7 @@ impl State {
                 "character" => s.character = Some(value.to_string()),
                 "workout" => s.workout = Some(value.to_string()),
                 "skin" => s.skin = Some(value.to_string()),
+                "follow_dark" => s.ignore_dark = value == "off",
                 "best_seconds" => s.best = s.best.max(value.parse().unwrap_or(0)),
                 "seen" => s.seen.extend(value.split_whitespace().map(String::from)),
                 "open_friends" => {
@@ -87,6 +90,9 @@ impl State {
             if let Some(id) = id {
                 t += &format!("{key} = {id}\n");
             }
+        }
+        if self.ignore_dark {
+            t += "follow_dark = off\n";
         }
         t += &format!("best_seconds = {}\nseen = {}\n", self.best, self.seen.join(" "));
         // 업데이트를 되돌리면 1.0.0이 읽는다
@@ -131,7 +137,7 @@ impl State {
     /// 지금 쓰는 내장 스킨. 모르는 이름이거나 아직 잠겨 있으면 기본 스킨이다.
     pub fn skin(&self) -> &'static Builtin {
         let chosen = self.skin.as_deref().and_then(Builtin::find);
-        chosen.filter(|s| self.all || s.hours * 3600 <= self.best).unwrap_or(&SKINS[0])
+        chosen.filter(|s| self.opened(Prize::Skin(s))).unwrap_or(&SKINS[0])
     }
 
     /// 열렸지만 아직 알리지 않은 것을 먼저 열린 순서로 하나 꺼내고, 알린 것으로 적는다.
@@ -162,6 +168,7 @@ mod tests {
             character: Some("rabbit".into()),
             workout: Some("hike".into()),
             skin: Some("night".into()),
+            ignore_dark: true,
             best: 31 * H + 5,
             seen: vec!["hike".into(), "rabbit".into()],
             all: false,
@@ -186,7 +193,7 @@ mod tests {
         let mut s = restart(&s);
         assert!(!s.unlock(0));
         assert_eq!((s.friend().id, s.workout()), ("pig", Workout::Bike));
-        assert_eq!(s.next().map(Prize::id), Some("stairs"));
+        assert_eq!(s.next().map(Prize::id), Some("blossom"));
         // 다시 쌓아도 이미 열린 것 때문에 바뀌는 것은 없다
         assert!(!s.unlock(30 * H));
         assert!(s.unlock(100 * H));

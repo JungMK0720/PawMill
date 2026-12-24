@@ -8,7 +8,7 @@
  */
 
 use crate::{
-    dialog, pick, system,
+    dialog, look, pick, system,
     ui::{self, Area},
     update, with_app, App,
 };
@@ -26,7 +26,7 @@ use pawmill::{
 use std::{
     cell::{Cell, RefCell},
     env, fs, io,
-    mem::{replace, take, transmute, zeroed},
+    mem::{replace, take, zeroed},
     os::windows::process::CommandExt,
     path::Path,
     process::Command,
@@ -61,9 +61,10 @@ const PROBLEM: Color = Color::Problem;
 
 // 왼쪽 목록의 순서
 const GENERAL: usize = 0;
-const TIME: usize = 1;
-const RULES: usize = 2;
-const DATA: usize = 3;
+const SCREEN: usize = 1;
+const TIME: usize = 2;
+const RULES: usize = 3;
+const DATA: usize = 4;
 
 // 컨트롤 번호. 앞의 넷은 글의 모양만 나타내므로 여러 번 쓴다.
 const LABEL: i32 = 10;
@@ -107,6 +108,10 @@ const DATA_NOTE: i32 = 67;
 const OPEN_FOLDER: i32 = 68;
 const ERASE: i32 = 69;
 const WEBSITE: i32 = 70;
+const SKIN: i32 = 71;
+const SKIN_NOTE: i32 = 72;
+const FOLLOW_DARK: i32 = 73;
+const SKIN_FOLDER: i32 = 74;
 
 /// 언어 고르기의 순서
 fn languages() -> impl Iterator<Item = Language> {
@@ -142,6 +147,10 @@ struct View {
     editing: i32,
     /// 문제를 알리느라 빨갛게 보이는 글의 번호
     red: Vec<i32>,
+    /// 고르는 칸에 보이는 스킨의 이름표와 해금 시간(0이면 열렸다)
+    skins: Vec<(String, i64)>,
+    /// 방금 고른 잠긴 스킨에 대한 설명
+    skin_problem: Option<String>,
     /// 방금 누른 핫키로 바꾸지 않은 까닭
     hotkey_problem: Option<String>,
 }
@@ -150,8 +159,8 @@ thread_local! {
     static VIEW: RefCell<Option<View>> = const { RefCell::new(None) };
     /// 마지막으로 본 분류
     static PAGE: Cell<usize> = const { Cell::new(GENERAL) };
-    /// 언어를 바꿔서 창을 다시 여는 중인지
-    static REOPENING: Cell<bool> = const { Cell::new(false) };
+    /// 창을 열 때 초점이 놓일 컨트롤. 다시 여는 중이면 닫기 전에 초점이 있던 것이다.
+    static RETURN_TO: Cell<i32> = const { Cell::new(SIDEBAR) };
 }
 
 fn with_view<R>(f: impl FnOnce(&mut View) -> R) -> Option<R> {
@@ -161,7 +170,7 @@ fn with_view<R>(f: impl FnOnce(&mut View) -> R) -> Option<R> {
 pub fn open() {
     let (w, h) = WINDOW;
     let window = ui::open(CLASS, tr!("총총 설정", "PawMill Settings"), w, h, Some(proc));
-    let first = if REOPENING.take() { LANGUAGE } else { SIDEBAR };
+    let first = RETURN_TO.replace(SIDEBAR);
     unsafe {
         if IsChild(window, GetFocus()) == 0 {
             SetFocus(item(window, first));
@@ -169,9 +178,20 @@ pub fn open() {
     }
 }
 
-fn pages() -> [&'static str; 5] {
+/// 창을 다시 열기 전에 부른다. 다시 열면 지금 초점이 있는 컨트롤에 초점을 둔다.
+pub fn keep_focus() {
+    unsafe {
+        let focus = GetFocus();
+        if ui::find(CLASS).is_some_and(|window| IsChild(window, focus) != 0) {
+            RETURN_TO.set(GetDlgCtrlID(focus));
+        }
+    }
+}
+
+fn pages() -> [&'static str; 6] {
     [
         tr!("일반", "General"),
+        tr!("화면", "Appearance"),
         tr!("측정", "Time tracking"),
         tr!("앱 분류", "App rules"),
         tr!("데이터", "Data"),
@@ -312,6 +332,7 @@ fn show_page(window: HWND, page: usize) {
     ui::child(window, "STATIC", pages()[page], SS_OWNERDRAW, TITLE, (X, 18, W, 28));
     match page {
         GENERAL => general_page(window),
+        SCREEN => screen_page(window),
         TIME => time_page(window),
         RULES => rules_page(window),
         DATA => data_page(window),
@@ -333,7 +354,7 @@ fn row_heights(window: HWND) {
         send(item(window, id), LB_SETITEMHEIGHT, 0, px(height) as isize);
     }
     // 고르는 칸을 입력하는 칸과 같은 높이로 만든다. `usize::MAX`는 접혀 있을 때 보이는 줄이다.
-    for id in [LANGUAGE, SIZE, DAY_START, RULE_CLASS, RULE_BY] {
+    for id in [LANGUAGE, SKIN, SIZE, DAY_START, RULE_CLASS, RULE_BY] {
         let control = item(window, id);
         let mut r: RECT = unsafe { zeroed() };
         unsafe { GetWindowRect(control, &mut r) };
@@ -364,20 +385,14 @@ fn general_page(window: HWND) {
     check_box(window, AUTOSTART, tr!("Windows 시작 시 실행(&W)", "Start with &Windows"), y + 98);
 
     section(window, tr!("러닝머신", "Treadmill"), y + 140);
-    label(window, tr!("크기(&S)", "&Size"), (X, y + 170, 130));
-    let sizes = (shape::MIN..=shape::MAX).step_by(shape::STEP as usize);
-    let sizes: Vec<String> = sizes.map(|n| format!("{n}%")).collect();
-    choices(window, SIZE, &sizes, (FIELD, y + 170, 88));
-    button(window, ADJUST, tr!("화면에서 바꾸기(&E)", "&Adjust on screen"), (FIELD, y + 204, 148));
-    button(window, HOME, tr!("처음 위치로(&P)", "Reset &position"), (FIELD + 156, y + 204, 148));
-    label(window, tr!("핫키(&H)", "&Hotkey"), (X, y + 244, 130));
-    let field = edit(window, HOTKEY, ES_READONLY, (FIELD, y + 244, 148));
+    label(window, tr!("핫키(&H)", "&Hotkey"), (X, y + 170, 130));
+    let field = edit(window, HOTKEY, ES_READONLY, (FIELD, y + 170, 148));
     unsafe { SetWindowLongPtrW(field, GWLP_WNDPROC, hotkey_proc as *const () as isize) };
-    button(window, HOTKEY_OFF, tr!("끄기(&O)", "&Turn off"), (FIELD + 156, y + 243, 148));
-    note(window, HOTKEY_NOTE, "", (FIELD, y + 274, 304, 38));
+    button(window, HOTKEY_OFF, tr!("끄기(&O)", "&Turn off"), (FIELD + 156, y + 169, 148));
+    note(window, HOTKEY_NOTE, "", (FIELD, y + 200, 304, 38));
 
-    section(window, tr!("업데이트", "Updates"), y + 326);
-    check_box(window, AUTO_UPDATE, tr!("자동 업데이트(&U)", "&Update automatically"), y + 354);
+    section(window, tr!("업데이트", "Updates"), y + 252);
+    check_box(window, AUTO_UPDATE, tr!("자동 업데이트(&U)", "&Update automatically"), y + 280);
     let blocked = update::blocked();
     let about = match blocked {
         None => tr!(
@@ -392,8 +407,73 @@ fn general_page(window: HWND) {
             "Not available in this build.\nOnly the version from GitHub updates itself."
         ),
     };
-    note(window, HINT, about, (X + 18, y + 378, W - 18, 38));
+    note(window, HINT, about, (X + 18, y + 304, W - 18, 38));
     ui::enable(window, AUTO_UPDATE, blocked.is_none(), LANGUAGE);
+}
+
+fn screen_page(window: HWND) {
+    label(window, tr!("스킨(&K)", "S&kin"), (X, 62, 130));
+    choices(window, SKIN, &[""; 0], (FIELD, 62, 260));
+    note(window, SKIN_NOTE, "", (FIELD, 92, 304, 38));
+    let night = tr!("Windows가 어두우면 밤 스킨 쓰기(&N)", "Use the &Night skin when Windows is dark");
+    check_box(window, FOLLOW_DARK, night, 138);
+    button(window, SKIN_FOLDER, tr!("스킨 폴더 열기(&F)", "Open skin &folder"), (X, 174, 148));
+    let about = tr!(
+        "직접 만든 스킨을 이 폴더에 넣으면\n위 목록에 나타납니다.",
+        "Put a skin you made in this folder\nand it appears in the list above."
+    );
+    note(window, HINT, about, (X + 160, 170, W - 160, 38));
+
+    section(window, tr!("러닝머신", "Treadmill"), 228);
+    label(window, tr!("크기(&S)", "&Size"), (X, 258, 130));
+    let sizes = (shape::MIN..=shape::MAX).step_by(shape::STEP as usize);
+    let sizes: Vec<String> = sizes.map(|n| format!("{n}%")).collect();
+    choices(window, SIZE, &sizes, (FIELD, 258, 88));
+    button(window, ADJUST, tr!("화면에서 바꾸기(&E)", "&Adjust on screen"), (FIELD, 292, 148));
+    button(window, HOME, tr!("처음 위치로(&P)", "Reset &position"), (FIELD + 156, 292, 148));
+}
+
+/// 고르는 칸을 지금 있는 스킨으로 채운다. 그대로면 건드리지 않는다.
+fn fill_skins(window: HWND) {
+    let Some(all) = with_app(|a| a.skins()) else { return };
+    let list = item(window, SKIN);
+    let skins: Vec<_> = all.iter().map(|s| (s.id.clone(), if s.open { 0 } else { s.hours })).collect();
+    if with_view(|v| v.skins == skins) != Some(false) {
+        return;
+    }
+    send(list, CB_RESETCONTENT, 0, 0);
+    for s in &all {
+        let text = match s.open {
+            true => s.name.clone(),
+            false => trf!("{} (작업시간 {}시간에 열림)", "{} (unlocks at {} hours)", s.name, s.hours),
+        };
+        send(list, CB_ADDSTRING, 0, system::wide(&text).as_ptr() as isize);
+    }
+    with_view(|v| (v.skins, v.skin_problem) = (skins, None));
+    if let Some(now) = with_app(|a| a.skin_id().to_string()) {
+        let at = all.iter().position(|s| s.id == now);
+        send(list, CB_SETCURSEL, at.unwrap_or(0), 0);
+    }
+}
+
+fn pick_skin(window: HWND, i: usize) {
+    let Some(Some((id, hours))) = with_view(|v| v.skins.get(i).cloned()) else { return };
+    let Some((now, total)) = with_app(|a| (a.skin_id().to_string(), a.total)) else { return };
+    let left = day::hm((hours * 3600 - total).max(0) + 59);
+    let locked =
+        trf!("아직 잠겨 있어요. 앞으로 {} 더 일하면 열려요.", "Still locked. {} of work to go.", left);
+    with_view(|v| v.skin_problem = (hours > 0).then_some(locked));
+    if hours == 0 && id != now {
+        look::choose(window, &id);
+    }
+    skin_changed(window);
+}
+
+/// 화면을 맞춘다. 묻는 동안 창이 닫혔을 수도 있다.
+fn skin_changed(window: HWND) {
+    if unsafe { IsWindow(window) } != 0 {
+        show_screen(window, false);
+    }
 }
 
 fn time_page(window: HWND) {
@@ -593,6 +673,7 @@ fn refresh(window: HWND, fresh: bool) {
     let counted = with_view(|v| replace(&mut v.total, total) != total) == Some(true);
     match PAGE.get() {
         GENERAL => show_general(window),
+        SCREEN => show_screen(window, changed || counted),
         TIME => show_time(window, fresh, changed || counted),
         RULES if changed => show_rules(window),
         DATA => show_data(window),
@@ -601,14 +682,13 @@ fn refresh(window: HWND, fresh: bool) {
 }
 
 fn show_general(window: HWND) {
-    let Some((language, wanted, auto_update, real, size)) = with_app(|a| {
+    let Some((language, wanted, auto_update, real)) = with_app(|a| {
         let c = &a.config;
-        (c.language, c.hotkey, c.auto_update, a.hotkey, a.shape.size)
+        (c.language, c.hotkey, c.auto_update, a.hotkey)
     }) else {
         return;
     };
     select(item(window, LANGUAGE), languages().position(|l| l == language).unwrap_or(0));
-    select(item(window, SIZE), ((size - shape::MIN) / shape::STEP) as usize);
     check(item(window, AUTOSTART), system::autostart());
     let updates = item(window, AUTO_UPDATE);
     check(updates, auto_update && unsafe { IsWindowEnabled(updates) != 0 });
@@ -626,6 +706,31 @@ fn show_general(window: HWND) {
         "Hides or shows the treadmill.\nClick the box, then press the keys you want."
     );
     tell(window, HOTKEY_NOTE, problem.as_deref().unwrap_or(about), problem.is_some());
+}
+
+fn show_screen(window: HWND, fresh: bool) {
+    let shown = with_app(|a| (a.skin_id().to_string(), !a.state.ignore_dark, a.shape.size));
+    let Some((skin, follow, size)) = shown else { return };
+    if fresh {
+        fill_skins(window);
+    }
+    if let Some(at) = with_view(|v| v.skins.iter().position(|s| s.0 == skin)).flatten() {
+        select(item(window, SKIN), at);
+    }
+    check(item(window, FOLLOW_DARK), follow);
+    select(item(window, SIZE), ((size - shape::MIN) / shape::STEP) as usize);
+    let problem = with_view(|v| v.skin_problem.clone()).flatten();
+    let about = if system::high_contrast() {
+        tr!("고대비 모드에서는 Windows 색을 씁니다.", "Windows colors are used in high contrast mode.")
+    } else if follow && system::dark_mode() {
+        tr!(
+            "Windows가 어두워 밤 스킨을 쓰고 있습니다.\n다른 스킨을 고르면 그 스킨을 계속 씁니다.",
+            "Night is on because Windows is dark.\nPick another skin to keep that one instead."
+        )
+    } else {
+        tr!("창과 알림창, 운동 기구의 모습이 함께 바뀝니다.", "Changes the windows, messages, and equipment.")
+    };
+    tell(window, SKIN_NOTE, problem.as_deref().unwrap_or(about), problem.is_some());
 }
 
 fn show_time(window: HWND, fresh: bool, changed: bool) {
@@ -1089,9 +1194,14 @@ fn command(window: HWND, id: i32, code: u32) {
         (LANGUAGE, CBN_SELCHANGE | CBN_CLOSEUP) => {
             let now = with_app(|a| a.config.language);
             if let Some(new) = picked().and_then(|i| languages().nth(i)).filter(|&l| Some(l) != now) {
-                let before = lang::now();
                 save(window, "language", new.id());
-                REOPENING.set(lang::now() != before);
+            }
+        }
+        // 폴더에 막 넣은 스킨도 보이게 한다
+        (SKIN, CBN_DROPDOWN) => fill_skins(window),
+        (SKIN, CBN_SELCHANGE | CBN_CLOSEUP) => {
+            if let Some(i) = picked() {
+                pick_skin(window, i);
             }
         }
         (SIZE, CBN_SELCHANGE | CBN_CLOSEUP) => {
@@ -1165,6 +1275,17 @@ fn click(window: HWND, id: i32) {
             with_app(App::home);
         }
         HOTKEY_OFF => set_hotkey(window, None),
+        FOLLOW_DARK => {
+            with_view(|v| v.skin_problem = None);
+            with_app(|a| a.follow_dark(on()));
+            skin_changed(window);
+        }
+        SKIN_FOLDER => {
+            if let Some(dir) = with_app(|a| a.skin_folder()) {
+                let _ = fs::create_dir_all(&dir);
+                explore(window, &dir);
+            }
+        }
         AUTO_UPDATE => {
             save(window, "auto_update", if on() { "on" } else { "off" });
         }
@@ -1209,10 +1330,7 @@ unsafe extern "system" fn hotkey_proc(control: HWND, msg: u32, wp: WPARAM, lp: L
         }
         // 놓는 키를 넘기면 Alt나 F10을 놓을 때 창 메뉴가 열린다
         WM_KEYUP | WM_SYSKEYUP | WM_CHAR => 0,
-        _ => {
-            let edit = transmute::<usize, WNDPROC>(GetClassLongPtrW(control, GCLP_WNDPROC));
-            CallWindowProcW(edit, control, msg, wp, lp)
-        }
+        _ => ui::control_proc(control, msg, wp, lp),
     }
 }
 
@@ -1249,7 +1367,9 @@ unsafe extern "system" fn proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
             let id = GetDlgCtrlID(lp as HWND);
             if with_view(|v| v.red.contains(&id)) == Some(true) {
                 SetTextColor(wp as HDC, ui::native(PROBLEM));
-            } else if matches!(id, HINT | HOTKEY_NOTE | RULE_NOTE) || (0..3).contains(&(id - MINUTES_NOTE)) {
+            } else if matches!(id, HINT | HOTKEY_NOTE | RULE_NOTE | SKIN_NOTE)
+                || (0..3).contains(&(id - MINUTES_NOTE))
+            {
                 SetTextColor(wp as HDC, ui::native(ui::FAINT));
             } else if id == HOTKEY {
                 // 키를 받는 칸이므로 다른 입력 칸처럼 하얗게 한다

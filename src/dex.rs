@@ -52,16 +52,17 @@ enum Tab {
 impl Tab {
     const ALL: [Tab; 2] = [Tab::Friends, Tab::Workouts];
 
-    fn of(prize: Prize) -> Tab {
+    fn of(prize: Prize) -> Option<Tab> {
         match prize {
-            Prize::Friend(_) => Tab::Friends,
-            Prize::Workout(_) => Tab::Workouts,
+            Prize::Friend(_) => Some(Tab::Friends),
+            Prize::Workout(_) => Some(Tab::Workouts),
+            Prize::Skin(_) => None,
         }
     }
 
     /// 이 탭에 있는 것. 먼저 열리는 것이 앞에 온다.
     fn prizes(self) -> impl Iterator<Item = Prize> {
-        Prize::all().filter(move |p| Tab::of(*p) == self)
+        Prize::all().filter(move |p| Tab::of(*p) == Some(self))
     }
 
     fn name(self) -> &'static str {
@@ -122,7 +123,9 @@ pub fn open() {
 
 /// 다음에 도감을 열면 이것이 있는 탭부터 보여준다.
 pub fn show_next(prize: Prize) {
-    TAB.set(Tab::of(prize));
+    if let Some(tab) = Tab::of(prize) {
+        TAB.set(tab);
+    }
 }
 
 fn now() -> Shown {
@@ -196,6 +199,7 @@ impl Dex {
                 Prize::Friend(f) => f.sheet(Workout::Treadmill).map(|s| s.sitting()),
                 // 이 동물의 그림이 없으면 강아지가 보여준다
                 Prize::Workout(w) => exercise(window, if friend.can(w) { friend } else { &FRIENDS[0] }, w),
+                Prize::Skin(_) => Err(String::new()),
             };
             let (pixels, width) = picture.unwrap_or_default();
             Card { prize, pixels, width }
@@ -249,6 +253,7 @@ impl Dex {
         let able = match self.cards[i].prize {
             Prize::Friend(_) => true,
             Prize::Workout(w) => self.friend().can(w),
+            Prize::Skin(_) => false,
         };
         able && i < self.shown.open[self.tab as usize]
     }
@@ -354,6 +359,7 @@ impl Dex {
                 Prize::Friend(f) => trf!("제작 {}", "Art by {}", f.author),
                 Prize::Workout(w) if !self.friend().can(*w) => tr!("아직 그림이 없어요", "No art yet").into(),
                 Prize::Workout(w) if w.hours() == 0 => tr!("처음부터", "From the start").into(),
+                Prize::Skin(_) => String::new(),
                 Prize::Workout(w) => trf!("{}시간에 열림", "Unlocked at {}h", w.hours()),
             };
             let color = match (chosen, self.can(i)) {

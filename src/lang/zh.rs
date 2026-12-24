@@ -36,6 +36,7 @@ pub const TEXT: super::Table = &[
     ("Hotkey already in use\nChange it in Settings", "快捷键已被占用\n请在设置中更改"),
     ("New friend: {}\nMeet it in Collection", "{}来啦！\n去图鉴看看吧"),
     ("New workout: {}\nPick it in Collection", "新运动：{}\n去图鉴选选看"),
+    ("New skin: {}\nPick it in Collection", "新皮肤：{}\n去图鉴选选看"),
 
     // 동물과 운동
     ("Dog", "小狗"),
@@ -159,6 +160,20 @@ pub const TEXT: super::Table = &[
     ("Checks once a day and updates the next time PawMill starts.", "每天检查一次新版本，下次启动时更新。"),
     ("Microsoft Store keeps this app up to date.", "由 Microsoft Store 负责更新。"),
     ("Not available in this build.\nOnly the version from GitHub updates itself.", "自行构建的版本无法使用此功能。\n只有从 GitHub 下载的版本会自动更新。"),
+
+    // 설정: 화면
+    ("Appearance", "外观"),
+    ("S&kin", "皮肤(&K)"),
+    ("{} (unlocks at {} hours)", "{}（工作满 {} 小时解锁）"),
+    ("Still locked. {} of work to go.", "尚未解锁。再工作 {} 即可解锁。"),
+    ("Changes the windows, messages, and equipment.", "窗口、提示和运动器材的外观会一起改变。"),
+    ("Night is on because Windows is dark.\nPick another skin to keep that one instead.", "Windows 为深色模式，正在使用“夜晚”。\n选择其他皮肤后会一直使用所选皮肤。"),
+    ("Windows colors are used in high contrast mode.", "高对比度模式下使用 Windows 的颜色。"),
+    ("Use the &Night skin when Windows is dark", "Windows 为深色模式时使用“夜晚”皮肤(&N)"),
+    ("Open skin &folder", "打开皮肤文件夹(&F)"),
+    ("Put a skin you made in this folder\nand it appears in the list above.", "把自制的皮肤放入此文件夹，\n就会出现在上面的列表中。"),
+    ("This skin may be hard to read\n\nIts text and background colors are too similar. Use it anyway?", "文字可能看不清楚\n\n此皮肤的文字和背景颜色过于接近。\n仍要使用吗？"),
+    ("Use anyway", "仍然使用"),
 
     // 설정: 측정
     ("Time without input still counts as work, up to these limits.", "即使没有操作，在此时间内仍算作工作。"),

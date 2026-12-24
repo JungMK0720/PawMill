@@ -7,7 +7,12 @@
  * 실행되는 것은 담을 수 없고, 빠지거나 틀린 값은 그 값만 기본 스킨을 쓴다.
  */
 
-use crate::{render::Paint, tr};
+use crate::{lang, render::Paint, tr};
+use std::{
+    fs::{self, File},
+    io::Read,
+    path::Path,
+};
 
 /// 창에서 색이 맡는 일
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,6 +79,11 @@ impl Colors {
                 c => base(c),
             })
         }))
+    }
+
+    /// `KEYS` 순서로 적은 색
+    pub fn all(colors: [u32; KEYS.len()]) -> Colors {
+        Colors(colors)
     }
 
     /// 어두운 바탕인지. 스크롤 막대처럼 Windows가 그리는 것을 맞출 때 쓴다.
@@ -175,6 +185,126 @@ pub fn contrast(a: u32, b: u32) -> f64 {
     a.max(b) / a.min(b)
 }
 
+/// 이보다 큰 파일은 읽지 않는다.
+const MAX_TEXT: u64 = 64 << 10;
+const MAX_PNG: u64 = 2 << 20;
+/// 그림의 한 변. 이보다 크면 쓰지 않는다.
+const MAX_SIDE: u32 = 1024;
+/// 목록에 보이는 직접 만든 스킨의 수
+const MAX_SKINS: usize = 50;
+
+fn read(path: &Path, max: u64) -> Option<Vec<u8>> {
+    // 폴더나 장치를 열어 멈추지 않도록 보통 파일인지 먼저 본다
+    let file = fs::metadata(path).ok().filter(|m| m.is_file() && m.len() <= max)?;
+    let mut data = Vec::with_capacity(file.len() as usize);
+    File::open(path).ok()?.take(max).read_to_end(&mut data).ok()?;
+    Some(data)
+}
+
+/// 폴더 이름으로 쓸 수 있는 이름표인지. 다른 폴더를 가리키거나 내장 스킨과 겹치면 안 된다.
+fn is_mine(id: &str) -> bool {
+    let plain = !id.is_empty() && !id.starts_with('.') && id.trim() == id;
+    plain
+        && !id.contains(['/', '\\', ':', '\r', '\n'])
+        && !SKINS.iter().any(|s| s.id.eq_ignore_ascii_case(id))
+}
+
+fn read_mine(folder: &Path, id: &str) -> Option<String> {
+    let text = is_mine(id).then(|| read(&folder.join(id).join("skin.txt"), MAX_TEXT)).flatten()?;
+    Some(String::from_utf8_lossy(&text).into_owned())
+}
+
+/// `folder` 안에 직접 만들어 넣은 스킨
+pub fn load(folder: &Path, id: &str) -> Option<Skin> {
+    read_mine(folder, id).map(|text| Skin::parse(&text))
+}
+
+/// 직접 만든 스킨의 이름표, 이름, 색
+pub fn list(folder: &Path) -> Vec<(String, String, Skin)> {
+    let found = fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut ids: Vec<_> = found.filter_map(|f| f.file_name().into_string().ok()).collect();
+    ids.sort_unstable();
+    let skins = ids.into_iter().filter_map(|id| {
+        let text = read_mine(folder, &id)?;
+        Some((name(&text).unwrap_or_else(|| id.clone()), Skin::parse(&text), id))
+    });
+    skins.take(MAX_SKINS).map(|(name, skin, id)| (id, name, skin)).collect()
+}
+
+/// `skin.txt`에 적은 이름. 화면이 한국어가 아니면 `name_en`이 먼저다.
+fn name(text: &str) -> Option<String> {
+    let find = |key: &str| entries(text).filter(|e| e.0 == key && !e.1.is_empty()).last();
+    let (first, second) = (lang::pick("name", "name_en"), lang::pick("name_en", "name"));
+    let name = find(first).or_else(|| find(second))?.1;
+    Some(name.chars().filter(|c| !c.is_control()).take(30).collect())
+}
+
+pub fn load_picture(folder: &Path, id: &str) -> Option<(Vec<u32>, usize)> {
+    picture(&is_mine(id).then(|| read(&folder.join(id).join("dialog.png"), MAX_PNG)).flatten()?)
+}
+
+/// PNG를 알파를 곱해 둔 0xAARRGGBB 그림과 너비로 바꾼다. 깨졌거나 너무 크면 없다.
+pub fn picture(png: &[u8]) -> Option<(Vec<u32>, usize)> {
+    let limits = png::Limits { bytes: 16 << 20 };
+    let mut decoder = png::Decoder::new_with_limits(png, limits);
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().ok()?;
+    let (w, h) = (reader.info().width, reader.info().height);
+    // 크기만 크게 적은 파일에 메모리를 내주지 않도록 풀기 전에 본다
+    if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {
+        return None;
+    }
+    let mut data = vec![0; reader.output_buffer_size()];
+    let frame = reader.next_frame(&mut data).ok()?;
+    let size = frame.color_type.samples();
+    let pixels = data[..frame.buffer_size()].chunks_exact(size).map(|p| {
+        let (rgb, a) = match *p {
+            [g] => ([g; 3], 255),
+            [g, a] => ([g; 3], a),
+            [r, g, b] => ([r, g, b], 255),
+            [r, g, b, a] => ([r, g, b], a),
+            _ => ([0; 3], 0),
+        };
+        let [r, g, b] = rgb.map(|c| (c as u32 * a as u32 + 127) / 255);
+        (a as u32) << 24 | r << 16 | g << 8 | b
+    });
+    let pixels: Vec<u32> = pixels.collect();
+    (pixels.len() == (w * h) as usize).then_some((pixels, w as usize))
+}
+
+/// 한 변이 `max`를 넘지 않게 줄인다. 겹치는 픽셀을 평균 내므로 가는 선이 끊기지 않는다.
+pub fn shrink((pixels, w): (Vec<u32>, usize), max: usize) -> (Vec<u32>, usize) {
+    let h = pixels.len() / w.max(1);
+    let side = w.max(h);
+    if side <= max || max == 0 {
+        return (pixels, w);
+    }
+    let (to_w, to_h) = ((w * max / side).max(1), (h * max / side).max(1));
+    let average = |i: usize| {
+        let (x, y) = (i % to_w, i / to_w);
+        let mut sum = [0; 4];
+        let (columns, rows) = (x * w / to_w..(x + 1) * w / to_w, y * h / to_h..(y + 1) * h / to_h);
+        let count = (columns.len() * rows.len()) as u32;
+        for p in rows.flat_map(|y| pixels[y * w..][columns.clone()].iter()) {
+            for (sum, c) in sum.iter_mut().zip(p.to_be_bytes()) {
+                *sum += c as u32;
+            }
+        }
+        u32::from_be_bytes(sum.map(|s| (s / count) as u8))
+    };
+    ((0..to_w * to_h).map(average).collect(), to_w)
+}
+
+/// 말풍선 바탕에 쓸 글자색(0xRRGGBB). 어두운 말풍선에는 밝은 글자를 쓴다.
+pub fn ink_on(bubble: u32) -> u32 {
+    let (dark, light) = (0x3A2430, 0xFFFBF0);
+    if contrast(dark, bubble) >= contrast(light, bubble) {
+        dark
+    } else {
+        light
+    }
+}
+
 /// 앱에 들어 있는 스킨
 pub struct Builtin {
     /// `state.txt`와 스킨 폴더에서 쓰는 이름표
@@ -182,17 +312,28 @@ pub struct Builtin {
     /// 해금에 필요한 누적 작업시간
     pub hours: i64,
     text: &'static str,
+    /// 알림창 그림. 없으면 강아지가 나온다.
+    pub picture: Option<&'static [u8]>,
 }
 
 macro_rules! skin {
-    ($id:literal, $hours:literal) => {
-        Builtin { id: $id, hours: $hours, text: include_str!(concat!("../art/skins/", $id, "/skin.txt")) }
+    ($id:literal, $hours:literal, $picture:expr) => {
+        Builtin {
+            id: $id,
+            hours: $hours,
+            text: include_str!(concat!("../art/skins/", $id, "/skin.txt")),
+            picture: $picture,
+        }
     };
 }
 
 /// 열리는 순서대로 적는다. 첫 번째가 기본이다.
-pub static SKINS: &[Builtin] =
-    &[skin!("paper", 0), skin!("night", 0), skin!("blossom", 50), skin!("winter", 200)];
+pub static SKINS: &[Builtin] = &[
+    skin!("paper", 0, None),
+    skin!("night", 0, Some(include_bytes!("../art/skins/night/dialog.png"))),
+    skin!("blossom", 50, Some(include_bytes!("../art/skins/blossom/dialog.png"))),
+    skin!("winter", 200, Some(include_bytes!("../art/skins/winter/dialog.png"))),
+];
 
 impl Builtin {
     pub fn find(id: &str) -> Option<&'static Builtin> {
@@ -247,6 +388,10 @@ mod tests {
             assert!(KEYS[..6].iter().all(|k| given(k.0)) && given("name") && given("name_en"), "{}", s.id);
             let c = s.load().colors;
             assert!(c.readable(), "{}", s.id);
+            if let Some(png) = s.picture {
+                let (pixels, w) = picture(png).unwrap();
+                assert!(w <= 104 && pixels.len() / w <= 104, "{}", s.id);
+            }
             // 기본 스킨의 흐린 글자는 1.0.0의 색 그대로라 4.5:1에 조금 못 미친다
             for color in [Faint, Accent, Problem].into_iter().filter(|_| s.id != "paper") {
                 for back in [Back, Paper] {
@@ -307,11 +452,81 @@ mod tests {
         e.write_header().unwrap().write_image_data(&all).unwrap();
     }
 
+    fn png(w: u32, h: u32, color: png::ColorType, data: &[u8]) -> Vec<u8> {
+        let mut out = vec![];
+        let mut e = png::Encoder::new(&mut out, w, h);
+        e.set_color(color);
+        e.write_header().unwrap().write_image_data(data).unwrap();
+        out
+    }
+
+    #[test]
+    fn strange_pictures_are_ignored() {
+        use png::ColorType::*;
+        let red = [255, 0, 0, 255, 255, 0, 0, 0, 200, 100, 50, 128];
+        assert_eq!(picture(&png(3, 1, Rgba, &red)), Some((vec![0xFFFF_0000, 0, 0x8064_3219], 3)));
+        assert_eq!(picture(&png(1, 2, Rgb, &[1, 2, 3, 4, 5, 6])), Some((vec![0xFF01_0203, 0xFF04_0506], 1)));
+        assert_eq!(picture(&png(1, 1, Grayscale, &[9])), Some((vec![0xFF09_0909], 1)));
+        let big = png(1025, 1, Grayscale, &[0; 1025]);
+        let mut good = png(64, 64, Rgba, &[200; 64 * 64 * 4]);
+        assert!(picture(&good).is_some() && picture(&big).is_none());
+        // 끝이 잘렸거나, 크기를 아주 크게 적었거나, PNG가 아닌 파일
+        for n in 0..good.len() - 12 {
+            let _ = picture(&good[..n]);
+        }
+        assert!(picture(&good[..good.len() / 2]).is_none());
+        good[16..24].copy_from_slice(&[0x7F, 0xFF, 0xFF, 0xFF, 0x7F, 0xFF, 0xFF, 0xFF]);
+        assert!(picture(&good).is_none() && picture(b"").is_none() && picture(b"MZ not a png").is_none());
+    }
+
+    #[test]
+    fn big_pictures_shrink_to_fit() {
+        let half = [vec![0xFFFF_FFFF; 300], vec![0xFF00_0000; 300]].concat();
+        let (pixels, w) = shrink((half.repeat(200), 600), 100);
+        assert_eq!((w, pixels.len()), (100, 100 * 33));
+        assert_eq!((pixels[0], pixels[99]), (0xFFFF_FFFF, 0xFF00_0000));
+        assert_eq!(shrink((vec![7; 6], 3), 3), (vec![7; 6], 3));
+        // 아주 길쭉해도 한 줄은 남는다
+        assert_eq!(shrink((vec![7; 1000], 1000), 10), (vec![7; 10], 10));
+    }
+
+    #[test]
+    fn finds_skins_made_by_hand() {
+        let dir = std::env::temp_dir().join(format!("pawmill-{}-skins", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        assert!(list(&dir).is_empty());
+        let make = |id: &str, text: &[u8]| {
+            fs::create_dir_all(dir.join(id)).unwrap();
+            fs::write(dir.join(id).join("skin.txt"), text).unwrap();
+        };
+        make("바다", "name = 깊은 바다\nback = #001122".as_bytes());
+        make("NIGHT", b"back = #000000");
+        make("empty", b"");
+        make("noise", &[0xFF, 0xFE, 0, 1, 2, b'=', b'\n']);
+        make("huge", &vec![b'a'; MAX_TEXT as usize + 1]);
+        fs::create_dir_all(dir.join("folder/skin.txt")).unwrap();
+        fs::create_dir_all(dir.join("nothing")).unwrap();
+        fs::write(dir.join("file.txt"), "back = #000000").unwrap();
+        let names: Vec<_> = list(&dir).into_iter().map(|(id, name, _)| (id, name)).collect();
+        let same = |s: &str| (s.to_string(), s.to_string());
+        assert_eq!(names, [same("empty"), same("noise"), ("바다".into(), "깊은 바다".into())]);
+        assert_eq!(load(&dir, "바다").unwrap().colors.get(Back), 0x001122);
+        assert!(load_picture(&dir, "바다").is_none());
+        fs::write(dir.join("바다/dialog.png"), png(1, 1, png::ColorType::Grayscale, &[9])).unwrap();
+        assert!(load_picture(&dir, "바다").is_some());
+        // 다른 폴더를 가리키는 이름표
+        for id in ["../바다", "..", ".", "", "folder", "night", "C:\\x", "a/b"] {
+            assert!(load(&dir, id).is_none() && load_picture(&dir, id).is_none(), "{id}");
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn measures_contrast_and_mixes() {
         assert!((contrast(0, 0xFFFFFF) - 21.0).abs() < 0.01);
         assert!((contrast(0x767676, 0xFFFFFF) - 4.54).abs() < 0.01);
         assert_eq!(contrast(0x123456, 0x123456), 1.0);
+        assert_eq!((ink_on(0xFFFF_FBF0), ink_on(0xFF20_2030)), (0x3A2430, 0xFFFBF0));
         assert_eq!((mix(0, 0xFFFFFF, 0), mix(0, 0xFFFFFF, 100)), (0, 0xFFFFFF));
         assert_eq!(mix(0x204060, 0x406080, 50), 0x305070);
     }
