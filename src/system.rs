@@ -12,9 +12,15 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::*,
+    Globalization::GetUserDefaultUILanguage,
     System::{Registry::*, SystemInformation::*, Threading::*, Time::SystemTimeToTzSpecificLocalTime},
     UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
 };
+
+/// Windows 표시 언어가 한국어인지
+pub fn korean() -> bool {
+    unsafe { GetUserDefaultUILanguage() & 0x3FF == 0x12 }
+}
 
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()

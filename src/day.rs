@@ -8,7 +8,7 @@
  * 어긋난 날짜나 시간대에 들어갈 수 있다. 합계는 달라지지 않는다.
  */
 
-use crate::records::Span;
+use crate::{records::Span, tr};
 
 const DAY: i64 = 86_400;
 
@@ -88,7 +88,7 @@ pub fn date(t: i64, offset: i64) -> (i64, i64, i64) {
 /// 엑셀에서 바로 열리는 CSV. 날짜는 달력 날짜이고, 자정을 넘긴 구간은 두 줄로 나눈다.
 pub fn csv(spans: &[Span], offset: i64) -> String {
     // BOM이 없으면 엑셀에서 한글이 깨진다
-    let mut text = String::from("\u{feff}날짜,시작,끝,분\r\n");
+    let mut text = format!("\u{feff}{}\r\n", tr!("날짜,시작,끝,분", "date,start,end,minutes"));
     for (day, (s, e)) in split(spans, DAY, -offset) {
         let (y, m, d) = date(day, offset);
         let time = |t: i64| format!("{:02}:{:02}:{:02}", t / 3600, t % 3600 / 60, t % 60);

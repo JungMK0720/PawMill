@@ -4,7 +4,7 @@
  * Purpose: 설정 파일 읽기와 앱 분류
  */
 
-use crate::records::Limits;
+use crate::{lang::Language, records::Limits, tr};
 use std::path::Path;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,36 +15,74 @@ pub enum Class {
     Excluded,
 }
 
-/// 처음 실행할 때 만들어 주는 설정 파일.
-pub const DEFAULT_CONFIG: &str = "\
-# PawMill 설정. 저장하면 몇 초 안에 반영됩니다.
-# '#'으로 시작하는 줄은 설명입니다.
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 설정 파일의 설명을 지금 언어로 적음
+ * Expected Effect: English users can read and edit the file without a translator
+ */
+/// 처음 실행할 때 만들어 주는 설정 파일
+pub fn default_config() -> String {
+    let notes = tr!(
+        [
+            "총총 설정. 저장하면 몇 초 안에 반영됩니다.",
+            "'#'으로 시작하는 줄은 설명입니다.",
+            "화면 언어(auto/ko/en). auto는 Windows 표시 언어를 따릅니다.",
+            "입력이 없어도 작업으로 인정하는 시간(분)",
+            "하루가 바뀌는 시각(0~23)",
+            "여러 PC의 기록을 합칠 폴더. OneDrive처럼 PC끼리 동기화되는 폴더의 전체 경로를 적습니다.",
+            "비어 있으면 연동하지 않습니다.",
+            "하루 한 번 새 버전을 확인하고 다음 실행 때 적용합니다(on/off). GitHub 배포본에만 해당합니다.",
+            "앱은 실행 파일 이름, title은 브라우저 창 제목에 든 단어입니다.",
+            "같은 항목을 여러 줄 적을 수 있습니다. 제외가 다른 분류보다 우선합니다.",
+            "이 경로에서 실행된 앱은 게임으로 보고 제외합니다.",
+        ],
+        [
+            "PawMill settings. Changes take effect a few seconds after you save.",
+            "Lines that start with '#' are notes.",
+            "Display language (auto/ko/en). auto follows the Windows display language.",
+            "Minutes without input that still count as work",
+            "The hour when a new day starts (0-23)",
+            "Folder for combining records from several PCs. Use the full path of a folder that syncs, such as OneDrive.",
+            "Leave it empty to keep syncing off.",
+            "Check for a new version once a day and apply it at the next start (on/off). GitHub downloads only.",
+            "app is the name of an exe file, title is a word in the browser window title.",
+            "You can repeat a key on several lines. Exclusions win over every other rule.",
+            "Apps started from these folders are treated as games and excluded.",
+        ]
+    );
+    let [about, hash, language, idle, day, sync, off, update, app, repeat, games] = notes;
+    format!(
+        r"# {about}
+# {hash}
 
-# 입력이 없어도 작업으로 인정하는 시간(분)
+# {language}
+language = auto
+
+# {idle}
 idle_minutes = 5
 reading_minutes = 10
 meeting_minutes = 60
 
-# 하루가 바뀌는 시각(0~23)
+# {day}
 day_start_hour = 4
 
-# 여러 PC의 기록을 합칠 폴더. OneDrive처럼 PC끼리 동기화되는 폴더의 전체 경로를 적습니다.
-# 비어 있으면 연동하지 않습니다.
+# {sync}
+# {off}
 sync_folder =
 
-# 하루 한 번 새 버전을 확인하고 다음 실행 때 적용합니다(on/off). GitHub 배포본에만 해당합니다.
+# {update}
 auto_update = on
 
-# 앱은 실행 파일 이름, title은 브라우저 창 제목에 든 단어입니다.
-# 같은 항목을 여러 줄 적을 수 있습니다. 제외가 다른 분류보다 우선합니다.
+# {app}
+# {repeat}
 exclude_title = YouTube
 exclude_title = Netflix
 exclude_title = 넷플릭스
-# 이 경로에서 실행된 앱은 게임으로 보고 제외합니다.
-exclude_path = \\steamapps\\common\\
-exclude_path = \\Epic Games\\
-exclude_path = \\Riot Games\\
-exclude_path = \\XboxGames\\
+# {games}
+exclude_path = \steamapps\common\
+exclude_path = \Epic Games\
+exclude_path = \Riot Games\
+exclude_path = \XboxGames\
 # exclude_app = game.exe
 
 reading_app = Acrobat.exe
@@ -57,7 +95,9 @@ meeting_app = Teams.exe
 meeting_title = Google Meet
 meeting_title = Meet -
 meeting_title = Meet –
-";
+"
+    )
+}
 
 /// 창 제목은 브라우저에서만 본다. 편집기에서 연 youtube 파일을 영상으로 오해하지 않기 위해서다.
 const BROWSERS: &[&str] = &[
@@ -79,6 +119,7 @@ const BROWSERS: &[&str] = &[
  */
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
+    pub language: Language,
     pub limits: Limits,
     pub day_start_hour: i64,
     /// 연동 폴더의 전체 경로. 비어 있으면 꺼짐
@@ -95,7 +136,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config::parse(DEFAULT_CONFIG)
+        Config::parse(&default_config())
     }
 }
 
@@ -103,6 +144,7 @@ impl Config {
     /// 모르는 항목과 잘못된 값은 무시하고 기본값을 쓴다.
     pub fn parse(text: &str) -> Config {
         let mut c = Config {
+            language: Language::Auto,
             limits: Limits { general: 300, reading: 600, meeting: 3600 },
             day_start_hour: 4,
             sync_folder: String::new(),
@@ -125,6 +167,7 @@ impl Config {
             let minutes = value.parse::<i64>().ok().filter(|m| (1..=600).contains(m)).map(|m| m * 60);
             let lower = value.to_lowercase();
             match key {
+                "language" => c.language = Language::parse(&lower).unwrap_or(c.language),
                 "idle_minutes" => c.limits.general = minutes.unwrap_or(c.limits.general),
                 "reading_minutes" => c.limits.reading = minutes.unwrap_or(c.limits.reading),
                 "meeting_minutes" => c.limits.meeting = minutes.unwrap_or(c.limits.meeting),
@@ -208,6 +251,13 @@ mod tests {
         assert_eq!(Config::parse("sync_folder = 폴더").sync_folder, "");
         assert_eq!(Config::parse(r"sync_folder = D:\내 드라이브 ").sync_folder, r"D:\내 드라이브");
         assert_eq!(Config::parse(r#"sync_folder = "\\nas\기록""#).sync_folder, r"\\nas\기록");
+    }
+
+    #[test]
+    fn language_follows_windows_unless_chosen() {
+        assert_eq!(Config::default().language, Language::Auto);
+        assert_eq!(Config::parse("language = EN").language, Language::English);
+        assert_eq!(Config::parse("language = ko\nlanguage = 한국어").language, Language::Korean);
     }
 
     #[test]

@@ -30,15 +30,28 @@ pub const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
     r as u32 | (g as u32) << 8 | (b as u32) << 16
 }
 
+/// 이 앱이 띄운 창
+fn find(class: &str) -> Option<HWND> {
+    unsafe {
+        let window = FindWindowW(wide(class).as_ptr(), null());
+        let mut pid = 0;
+        GetWindowThreadProcessId(window, &mut pid);
+        (!window.is_null() && pid == std::process::id()).then_some(window)
+    }
+}
+
+/// 창을 닫는다. 열려 있었으면 참.
+pub fn close(class: &str) -> bool {
+    find(class).is_some_and(|w| unsafe { DestroyWindow(w) != 0 })
+}
+
 /// 창을 연다. 이미 열려 있으면 앞으로 가져온다. 크기는 96 DPI 기준 안쪽 크기다.
 /// `with_app` 안에서 부르면 안 된다. 창을 만드는 동안 `proc`이 불리기 때문이다.
 pub fn open(class: &str, title: &str, width: i32, height: i32, proc: WNDPROC) -> HWND {
+    let old = find(class);
     let (class, title) = (wide(class), wide(title));
     unsafe {
-        let old = FindWindowW(class.as_ptr(), null());
-        let mut pid = 0;
-        GetWindowThreadProcessId(old, &mut pid);
-        if !old.is_null() && pid == std::process::id() {
+        if let Some(old) = old {
             ShowWindow(old, SW_RESTORE);
             SetForegroundWindow(old);
             return old;

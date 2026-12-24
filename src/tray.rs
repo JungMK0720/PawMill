@@ -9,7 +9,7 @@ use crate::{
     system::{self, wide},
     with_app, App,
 };
-use pawmill::{day, render};
+use pawmill::{day, lang, render, tr, trf};
 use std::{
     mem::{size_of, zeroed},
     ptr::{null, null_mut},
@@ -62,8 +62,8 @@ fn icon(app: &App) -> HICON {
 
 impl App {
     fn tip(&self) -> String {
-        let paused = if self.paused { " (일시정지)" } else { "" };
-        format!("PawMill 오늘 {}{paused}", day::hm(self.today))
+        let paused = if self.paused { tr!(" (일시정지)", " (paused)") } else { "" };
+        trf!("총총 오늘 {}{paused}", "PawMill today {}{paused}", day::hm(self.today))
     }
 
     /// 아이콘을 만들거나 동물이 바뀌었을 때 다시 만든다.
@@ -108,14 +108,15 @@ fn copy(to: &mut [u16], text: &str) {
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 크기를 배율 3단계에서 퍼센트로 바꾸고 화면에서 바꾸기, 처음 위치로를 추가
- * Expected Effect: Users can pick a comfortable size and recover a misplaced window from the menu
+ * Purpose: 크기를 배율 3단계에서 퍼센트로 바꾸고 화면에서 바꾸기, 처음 위치로, 영어 문구를 추가
+ * Expected Effect: Users can pick a comfortable size and recover a misplaced window in their own language
  */
 /// 메뉴를 띄우고 고른 일을 한다. 메뉴가 떠 있는 동안에도 측정은 계속되어야 하므로
 /// `with_app` 바깥에서 기다린다.
 pub fn menu(window: HWND) {
     let Some((head, hidden, paused, size)) = with_app(|a| {
-        let head = format!("오늘 {}  ·  이번 주 {}", day::hm(a.today), day::hm(a.week));
+        let head =
+            trf!("오늘 {}  ·  이번 주 {}", "Today {}  ·  This week {}", day::hm(a.today), day::hm(a.week));
         (head, a.hidden, a.paused, a.shape.size as usize)
     }) else {
         return;
@@ -131,22 +132,23 @@ pub fn menu(window: HWND) {
         let line = || AppendMenuW(menu, MF_SEPARATOR, 0, null());
         AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, wide(&head).as_ptr());
         line();
-        add(menu, SHOW, if hidden { "보이기\tCtrl+Alt+D" } else { "감추기\tCtrl+Alt+D" }, false);
-        add(menu, PAUSE, "일시정지", paused);
+        let show = if hidden { tr!("보이기", "Show") } else { tr!("감추기", "Hide") };
+        add(menu, SHOW, &format!("{show}\tCtrl+Alt+D"), false);
+        add(menu, PAUSE, tr!("일시정지", "Pause"), paused);
         line();
-        add(menu, DEX, "도감", false);
-        add(menu, STATS, "통계", false);
-        add(menu, SETTINGS, "설정", false);
-        add(sizes, EDIT, "화면에서 바꾸기", false);
-        add(sizes, HOME, "처음 위치로", false);
+        add(menu, DEX, tr!("도감", "Friends"), false);
+        add(menu, STATS, tr!("통계", "Statistics"), false);
+        add(menu, SETTINGS, tr!("설정", "Settings"), false);
+        add(sizes, EDIT, tr!("화면에서 바꾸기", "Adjust on screen"), false);
+        add(sizes, HOME, tr!("처음 위치로", "Reset position"), false);
         AppendMenuW(sizes, MF_SEPARATOR, 0, null());
         for n in SIZES {
             add(sizes, SIZE + n, &format!("{n}%"), n == size);
         }
-        AppendMenuW(menu, MF_POPUP, sizes as usize, wide("위치와 크기").as_ptr());
-        add(menu, AUTOSTART, "Windows 시작 시 실행", autostart);
+        AppendMenuW(menu, MF_POPUP, sizes as usize, wide(tr!("위치와 크기", "Position and size")).as_ptr());
+        add(menu, AUTOSTART, tr!("Windows 시작 시 실행", "Start with Windows"), autostart);
         line();
-        add(menu, EXIT, "종료", false);
+        add(menu, EXIT, tr!("종료", "Quit"), false);
 
         let mut p: POINT = zeroed();
         GetCursorPos(&mut p);
@@ -175,7 +177,9 @@ pub fn menu(window: HWND) {
         SETTINGS => settings::open(),
         AUTOSTART => {
             if !system::set_autostart(!autostart) {
-                let (text, title) = (wide("자동 실행 설정을 바꾸지 못했습니다."), wide("PawMill"));
+                let text =
+                    tr!("자동 실행 설정을 바꾸지 못했습니다.", "Could not change the startup setting.");
+                let (text, title) = (wide(text), wide(lang::name()));
                 unsafe { MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), MB_ICONWARNING) };
             }
         }

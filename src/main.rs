@@ -24,13 +24,15 @@ mod update;
 use pawmill::{
     day,
     friends::{self, FRIENDS},
+    lang,
     records::{self, History, Rules, Store},
     render::{self, Scene, Sheet},
-    rules::{Class, Config, DEFAULT_CONFIG},
+    rules::{default_config, Class, Config},
     shape::{self, Drag, Shape},
     state::State,
-    sync,
+    sync, tr,
     tracker::{Mood, Tracker},
+    trf,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -56,6 +58,8 @@ const HOTKEY: i32 = 1;
 const SYNC_EVERY: u32 = 300;
 /// 두 번째로 실행된 앱이 먼저 실행된 앱에 보내는 신호
 const WM_SHOW_AGAIN: u32 = WM_APP + 1;
+/// 화면 언어가 바뀌었다는 신호. `tray::WM_TRAY` 다음 번호다.
+const WM_LANGUAGE: u32 = WM_APP + 3;
 /// 해금 말풍선을 보여주는 시간(틱)
 const GREETING: u32 = 15;
 const CLASS: &str = if update::TEST { "PawMillUpdateTestWindow" } else { "PawMillWindow" };
@@ -305,8 +309,8 @@ impl App {
 
     /*
      * Fixed: 24DEC2026
-     * Purpose: 저장소를 새로 열지 않고 바뀐 기준만 넘김
-     * Expected Effect: Changing settings can no longer lose the session in progress
+     * Purpose: 저장소를 새로 열지 않고 바뀐 기준만 넘기고, 화면 언어도 바로 바꿈
+     * Expected Effect: Changing settings can no longer lose the session in progress, and no restart is needed
      */
     /// 설정 파일이 바뀌었으면 다시 읽고, 바뀐 기준으로 지난 기록을 다시 계산한다.
     fn reload_config(&mut self, now: i64) {
@@ -319,6 +323,10 @@ impl App {
         self.config_time = time;
         self.config = Config::parse(&text);
         self.store.set_rules(rules(&self.config), now);
+        if lang::set(self.config.language.is_english(system::korean())) {
+            // 열려 있는 창은 `with_app` 바깥에서 다시 연다
+            unsafe { PostMessageW(self.window, WM_LANGUAGE, 0, 0) };
+        }
     }
 
     fn visible(&self) -> bool {
@@ -374,10 +382,10 @@ impl App {
 
     fn summary(&self) -> String {
         let next = match friends::next(self.state.open_friends, self.total) {
-            Some((name, left)) => format!("{name}까지 {}", day::hm(left + 59)),
-            None => "모두 열었어요!".into(),
+            Some((name, left)) => trf!("{name}까지 {}", "{name} in {}", day::hm(left + 59)),
+            None => tr!("모두 열었어요!", "All friends unlocked!").into(),
         };
-        format!("이번 주 {}\n{next}", day::hm(self.week))
+        trf!("이번 주 {}\n{next}", "This week {}\n{next}", day::hm(self.week))
     }
 
     /*
@@ -391,8 +399,14 @@ impl App {
         let scene = Scene::new(self.mood, self.step, day::hm(self.today), bubble);
         let scene = Scene { edit: self.movable, ..scene };
         let text = match &self.notice {
-            _ if self.editing.is_some() => "끌어 옮기고 휠로 크기\nEnter 완료 · Esc 취소".into(),
-            _ if self.movable => format!("끌어 옮기고 휠로 크기\n크기 {}%", self.shape.size),
+            _ if self.editing.is_some() => tr!(
+                "끌어 옮기고 휠로 크기\nEnter 완료 · Esc 취소",
+                "Drag: move · Wheel: size\nEnter: done · Esc: cancel"
+            )
+            .into(),
+            _ if self.movable => {
+                trf!("끌어 옮기고 휠로 크기\n크기 {}%", "Drag: move · Wheel: size\nSize {}%", self.shape.size)
+            }
             Some((text, _)) => text.clone(),
             None if hovered => self.summary(),
             None => String::new(),
@@ -727,6 +741,15 @@ unsafe extern "system" fn window_proc(window: HWND, msg: u32, wp: WPARAM, lp: LP
                 tray::menu(window);
             }
         }
+        WM_LANGUAGE => {
+            let windows: [(&str, fn()); 3] =
+                [(dex::CLASS, dex::open), (stats::CLASS, stats::open), (settings::CLASS, settings::open)];
+            for (class, open) in windows {
+                if ui::close(class) {
+                    open();
+                }
+            }
+        }
         // 탐색기가 다시 시작되면 아이콘을 다시 만들어야 한다
         _ if msg != 0 && msg == TASKBAR_CREATED.get() => {
             with_app(App::tray_icon);
@@ -754,7 +777,7 @@ unsafe fn screen_point(window: HWND, lp: LPARAM) -> (i32, i32) {
 }
 
 fn fail(message: &str) -> ! {
-    let (text, title) = (wide(message), wide("PawMill"));
+    let (text, title) = (wide(message), wide(lang::name()));
     unsafe { MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), MB_ICONERROR) };
     std::process::exit(1)
 }
@@ -815,30 +838,44 @@ fn main() {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
 
+    // 설정을 읽기 전에는 Windows 표시 언어를 따른다
+    lang::set(!system::korean());
     let dir = options.data.unwrap_or_else(data_dir);
     if (!testing || update::TEST) && update::begin(&dir) {
         return;
     }
     let config_path = dir.join("config.txt");
     if let Err(e) = fs::create_dir_all(&dir) {
-        fail(&format!("기록 폴더를 만들 수 없습니다.\n{}\n{e}", dir.display()));
+        fail(&trf!(
+            "기록 폴더를 만들 수 없습니다.\n{}\n{e}",
+            "Could not create the data folder.\n{}\n{e}",
+            dir.display()
+        ));
     }
     let first_run = !config_path.exists();
     if first_run {
-        let _ = fs::write(&config_path, DEFAULT_CONFIG);
+        let _ = fs::write(&config_path, default_config());
     }
     let config = fs::read_to_string(&config_path).map_or_else(|_| Config::default(), |t| Config::parse(&t));
+    lang::set(config.language.is_english(system::korean()));
     let config_time = fs::metadata(&config_path).and_then(|m| m.modified()).ok();
     let now = system::now();
     let week = keep_from(now, &config);
-    let mut store = Store::open(&dir, rules(&config), week, now)
-        .unwrap_or_else(|e| fail(&format!("기록을 읽을 수 없습니다.\n{}\n{e}", dir.display())));
+    let mut store = Store::open(&dir, rules(&config), week, now).unwrap_or_else(|e| {
+        fail(&trf!(
+            "기록을 읽을 수 없습니다.\n{}\n{e}",
+            "Could not read your records.\n{}\n{e}",
+            dir.display()
+        ))
+    });
     let state = fs::read(dir.join("state.txt")).unwrap_or_default();
     let mut state = State::parse(&String::from_utf8_lossy(&state));
     let unlocked = state.unlock(store.count(&[], week, week, now).2);
     let friend = state.friend();
     state.character = Some(friend.id.into());
-    let sheet = friend.sheet().unwrap_or_else(|e| fail(&format!("캐릭터 그림을 읽을 수 없습니다.\n{e}")));
+    let sheet = friend.sheet().unwrap_or_else(|e| {
+        fail(&trf!("캐릭터 그림을 읽을 수 없습니다.\n{e}", "Could not read the character image.\n{e}"))
+    });
 
     unsafe {
         let instance = GetModuleHandleW(null());
@@ -848,7 +885,7 @@ fn main() {
         wc.lpszClassName = class.as_ptr();
         RegisterClassW(&wc);
         let ex = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-        let title = wide("PawMill");
+        let title = wide(lang::name());
         let window = CreateWindowExW(
             ex,
             class.as_ptr(),
@@ -864,12 +901,13 @@ fn main() {
             null(),
         );
         if window.is_null() {
-            fail("창을 만들 수 없습니다.");
+            fail(tr!("창을 만들 수 없습니다.", "Could not create the window."));
         }
         // 처음에는 화면 배율에 가까운 정수배로 띄운다
         let size = options.size.or(state.size).unwrap_or((GetDpiForSystem() as i32 + 48) / 96 * 100);
         let shape = Shape { x: 0, y: 0, size: shape::snap(size) };
-        let surface = Surface::new(shape).unwrap_or_else(|| fail("그림을 표시할 수 없습니다."));
+        let surface = Surface::new(shape)
+            .unwrap_or_else(|| fail(tr!("그림을 표시할 수 없습니다.", "Could not display the image.")));
         let mut app = App {
             window,
             dir,
@@ -919,7 +957,10 @@ fn main() {
         WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
 
         if first_run && !testing {
-            let text = wide("Windows를 켤 때 PawMill도 함께 시작할까요?\n\n매번 직접 켜지 않아도 작업시간을 잴 수 있습니다.\n나중에 트레이 메뉴에서 바꿀 수 있습니다.");
+            let text = wide(tr!(
+                "Windows를 켤 때 총총도 함께 시작할까요?\n\n매번 직접 켜지 않아도 작업시간을 잴 수 있습니다.\n나중에 트레이 메뉴에서 바꿀 수 있습니다.",
+                "Start PawMill when Windows starts?\n\nIt will count your work time without you opening it.\nYou can change this later from the tray menu."
+            ));
             if MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), MB_YESNO | MB_ICONQUESTION) == IDYES {
                 system::set_autostart(true);
             }
