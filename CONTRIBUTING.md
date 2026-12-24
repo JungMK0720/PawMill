@@ -12,6 +12,7 @@
 | --- | --- |
 | 버그 알리기, 기능 제안 | [이슈 페이지](https://github.com/JungMK0720/PawMill/issues/new/choose)에서 알맞은 양식을 고르세요. |
 | 캐릭터 보태기 | [docs/CHARACTERS.md](docs/CHARACTERS.md)를 보고 PR(고친 내용을 합쳐 달라는 요청)을 보내세요. 코드가 어렵다면 위 이슈 페이지에서 `캐릭터 보내기` 양식에 그림만 올리셔도 됩니다. |
+| 스킨 보태기 | [docs/SKINS.md](docs/SKINS.md)를 보고 PR을 보내세요. 코드가 어렵다면 위 이슈 페이지에서 `스킨 보내기` 양식에 색을 적은 `skin.txt` 내용만 올리셔도 됩니다. |
 | 오타, 번역, 작은 버그 고치기 | 이슈를 열지 않고 바로 PR을 보내세요. |
 | 새 기능, 화면 변경, 새 라이브러리 | 먼저 이슈에서 이야기를 나눈 뒤 PR을 보내세요. |
 | 보안 문제 | 공개 이슈에는 적지 말고 [비공개 신고 양식](https://github.com/JungMK0720/PawMill/security/advisories/new)으로 보내 주세요. 저장소 주인만 볼 수 있습니다. |
@@ -44,7 +45,8 @@
 ## 코드 규칙
 
 - **가볍게 만들기**: 새 라이브러리(미리 만들어 둔 코드 묶음)는 되도록 더하지 마세요. 꼭 필요하다면 이유와 메모리 변화를 PR에 적어 주세요. 창은 열 때 만들고, 닫으면 쓰던 것을 모두 해제(정리)합니다.
-- **두 언어로 쓰기**: 화면에 나오는 글은 `tr!("한국어", "English")`처럼 두 언어를 함께 적으세요. 한쪽이 어렵다면 PR에 남겨 주시면 함께 채웁니다.
+- **네 언어로 쓰기**: 앱은 네 언어(한국어, 영어, 일본어, 중국어 간체)를 지원합니다. 코드에는 화면에 나오는 글을 `tr!("한국어", "English")`처럼 두 언어로 적으세요. 일본어와 중국어는 `src/lang/ja.rs`와 `src/lang/zh.rs`의 표에 `("English", "번역")`을 한 줄씩 더합니다. 빠진 번역은 `cargo test`가 어느 줄의 글인지 알려 줍니다. 모르는 언어는 비워 두고 PR에 적어 주시면 함께 채웁니다. 일본어와 중국어는 원어민이 아직 확인하지 않은 시험 번역이라, 어색한 표현을 고치는 PR을 환영합니다.
+- **잠긴 것까지 시험하기**: `pawmill.exe --data 폴더`로 실행하면 평소 기록과 따로 시험할 수 있습니다. 그 폴더의 `config.txt`에 `unlock_all = on`을 한 줄 적으면 시간을 채우지 않고도 모든 동물, 운동, 스킨을 골라 볼 수 있습니다. 그 줄을 지우면 원래대로 돌아옵니다.
 - **테스트 함께 고치기**: 시간 계산이나 기록 파일을 다루는 코드를 바꾸면 테스트도 함께 고치세요.
 - **개발 환경**: 개발과 확인에는 Rust 1.100(`x86_64-pc-windows-gnu`)을 씁니다. MSVC 도구로는 아직 확인하지 못했습니다.
 - **주석 달기**: 새 파일은 맨 위에 첫 번째 블록을, 고친 함수는 바로 위에 두 번째 블록을 다세요. `Author`에는 자기 이름이나 GitHub 아이디를 적습니다. 날짜는 `24DEC2026`처럼 일, 영문 월, 연도 순서입니다. `Purpose`는 한국어로, `Expected Effect`(기대 효과)는 영어로 써 주세요.
@@ -68,7 +70,7 @@
 PR을 보내면 아래 조건에 동의하는 것으로 봅니다. 권리는 만든 사람에게 그대로 있습니다.
 
 - 코드와 문서는 GPL-3.0([LICENSE](LICENSE))으로 공개합니다.
-- 캐릭터 그림은 CC BY 4.0(판매 허용)과 CC BY-NC 4.0(판매 금지) 중 만든 사람이 고른 것으로 공개합니다. 생성형 AI를 썼다면 그 사실을 적어 주세요.
+- 캐릭터 그림과 스킨 그림은 CC BY 4.0(판매 허용)과 CC BY-NC 4.0(판매 금지) 중 만든 사람이 고른 것으로 공개합니다. 스킨의 색은 코드와 같은 GPL-3.0입니다. 생성형 AI를 썼다면 그 사실을 적어 주세요.
 - 직접 만들었거나 위 라이선스로 공개할 권리가 있는 것만 보내세요.
 
 ## 함께 지킬 것
@@ -91,6 +93,7 @@ First-time contributors are welcome. Skim the short rules below before you start
 | --- | --- |
 | Report a bug or suggest an idea | Go to [the issue page](https://github.com/JungMK0720/PawMill/issues/new/choose) and pick a form. |
 | Add a character | Follow [docs/CHARACTERS.md](docs/CHARACTERS.md#adding-a-character) and open a pull request (PR). If you don't code, upload just your image with the `Share a character` form on the issue page above. |
+| Add a skin | Follow [docs/SKINS.md](docs/SKINS.md#making-a-skin) and open a PR. If you don't code, submit just the contents of your `skin.txt` (the colors) with the `Share a skin` form on the issue page above. |
 | Fix typos, translations, or small bugs | Open a PR directly. No issue needed. |
 | Add a feature, change the UI, or add a library | Open an issue to talk it over before you open a PR. |
 | Report a security issue | Do not post details in a public issue. Use the [private report form](https://github.com/JungMK0720/PawMill/security/advisories/new) instead. Only the repository owner can see your report. |
@@ -123,7 +126,8 @@ Keeping memory usage low and collecting no personal data are our top priorities.
 ## Code guidelines
 
 - **Stay lightweight**: Avoid adding new libraries whenever possible. If you need one, explain why and note the memory impact in your PR. Create a window only when it's opened, and free everything it uses when it's closed.
-- **Write in both languages**: Wrap UI text with `tr!("한국어", "English")`. If one language is hard for you, mention it in your PR and we will fill it in together.
+- **Write in four languages**: The app supports four languages: Korean, English, Japanese, and Simplified Chinese. Wrap UI text in code with `tr!("한국어", "English")`, and add a `("English", "translation")` line to the tables in `src/lang/ja.rs` and `src/lang/zh.rs` for Japanese and Chinese. If a translation is missing, `cargo test` tells you which line the text is on. If you don't know a language, leave it blank and note it in your PR so we can fill it in together. Japanese and Chinese are still trial translations not yet checked by native speakers, so PRs that fix awkward wording are welcome.
+- **Test locked items**: Run `pawmill.exe --data folder` to test separately from your usual records. Add a line with `unlock_all = on` to `config.txt` in that folder to choose and try any animal, workout, or skin without logging the required time. Remove that line to go back to normal.
 - **Update tests**: If you change time calculations or record files, update the matching tests too.
 - **Toolchain**: We build and test with Rust 1.100 (`x86_64-pc-windows-gnu`). The MSVC toolchain hasn't been tested yet.
 - **Comment blocks**: Put the first block at the top of a new file and the second block right above any function you change. Write your name or GitHub handle in `Author`, and format dates in day, English month, year order like `24DEC2026`. Writing every field in English is fine.
@@ -147,7 +151,7 @@ Keeping memory usage low and collecting no personal data are our top priorities.
 By opening a PR, you agree to the terms below. You keep your copyright.
 
 - Code and documentation are released under GPL-3.0 ([LICENSE](LICENSE)).
-- Character art is released under your choice of CC BY 4.0 (commercial use allowed) or CC BY-NC 4.0 (non-commercial only). If you used generative AI, say so.
+- Character art and skin art are released under your choice of CC BY 4.0 (commercial use allowed) or CC BY-NC 4.0 (non-commercial only). Skin colors use GPL-3.0, the same license as the code. If you used generative AI, say so.
 - Only submit work you created yourself or have the right to release under these terms.
 
 ## How we treat each other
