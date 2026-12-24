@@ -31,5 +31,6 @@ cargo run --release
 
 - **코드:** [GPL-3.0](LICENSE)
 - **캐릭터 그림(`art/`, `docs/cast.gif`):** [CC BY 4.0](art/LICENSE)
+- **함께 들어간 외부 코드:** [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)
 
 기본 캐릭터 그림은 생성형 AI로 만든 뒤 배경과 색을 정리한 것입니다.

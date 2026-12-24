@@ -193,6 +193,8 @@ struct App {
     total: i64,
     locked: bool,
     paused: bool,
+    /// 제작자가 자기 그림을 확인하는 중인지. 시간을 재지 않고 네 동작을 차례로 보여준다.
+    preview: bool,
     /// 잠시 보여줄 말풍선과 사라질 시각(틱)
     notice: Option<(String, u32)>,
     tray_tip: String,
@@ -244,6 +246,9 @@ impl App {
             self.store.sync(false, now);
         }
         self.mood = self.tracker.mood(now, &self.config.limits);
+        if self.preview {
+            self.mood = [Mood::Run, Mood::Walk, Mood::Sit, Mood::Sleep][self.ticks as usize / 4 % 4];
+        }
         self.count(now);
         update::tick(self.ticks, self.config.auto_update);
         // 걷는 동안의 시간은 되돌려질 수 있으므로 확정된 뒤에 연다
@@ -813,8 +818,8 @@ fn data_dir() -> PathBuf {
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 업데이트와 파일 선택을 창을 만들기 전에 처리하고, 첫 실행 때 자동 시작 여부를 물음
- * Expected Effect: Helper processes stay small, and new users can start the app with Windows right away
+ * Purpose: 업데이트와 파일 선택을 창을 만들기 전에 처리하고, 첫 실행 때 자동 시작 여부를 묻고, 그림 미리보기를 추가
+ * Expected Effect: Helper processes stay small, new users can start the app with Windows right away, and artists can check their work without installing Rust
  */
 fn main() {
     if update::command() {
@@ -825,7 +830,9 @@ fn main() {
         return pick::run(&args[1..]);
     }
     let options = options();
-    let testing = options.data.is_some();
+    // 그림 파일을 실행 파일에 끌어다 놓으면 경로가 첫 인자로 온다
+    let preview = args.first().filter(|a| a.to_lowercase().ends_with(".png"));
+    let testing = options.data.is_some() || preview.is_some();
     let class = wide(CLASS);
     unsafe {
         if !testing || update::TEST {
@@ -840,7 +847,10 @@ fn main() {
 
     // 설정을 읽기 전에는 Windows 표시 언어를 따른다
     lang::set(!system::korean());
-    let dir = options.data.unwrap_or_else(data_dir);
+    let dir = options.data.unwrap_or_else(|| match preview {
+        Some(_) => std::env::temp_dir().join("PawMill-preview"),
+        None => data_dir(),
+    });
     if (!testing || update::TEST) && update::begin(&dir) {
         return;
     }
@@ -873,7 +883,11 @@ fn main() {
     let unlocked = state.unlock(store.count(&[], week, week, now).2);
     let friend = state.friend();
     state.character = Some(friend.id.into());
-    let sheet = friend.sheet().unwrap_or_else(|e| {
+    let sheet = match preview {
+        Some(path) => fs::read(path).map_err(|e| e.to_string()).and_then(|png| Sheet::from_png(&png)),
+        None => friend.sheet(),
+    };
+    let sheet = sheet.unwrap_or_else(|e| {
         fail(&trf!("캐릭터 그림을 읽을 수 없습니다.\n{e}", "Could not read the character image.\n{e}"))
     });
 
@@ -927,7 +941,8 @@ fn main() {
             week: 0,
             total: 0,
             locked: false,
-            paused: false,
+            paused: preview.is_some(),
+            preview: preview.is_some(),
             notice: None,
             tray_tip: String::new(),
             hidden: false,
