@@ -172,7 +172,7 @@ pub const TEXT: super::Table = &[
     ("Use the &Night skin when Windows is dark", "Windows 为深色模式时使用“夜晚”皮肤(&N)"),
     ("Open skin &folder", "打开皮肤文件夹(&F)"),
     ("Put a skin you made in this folder\nand it appears in the list above.", "把自制的皮肤放入此文件夹，\n就会出现在上面的列表中。"),
-    ("This skin may be hard to read\n\nIts text and background colors are too similar. Use it anyway?", "文字可能看不清楚\n\n此皮肤的文字和背景颜色过于接近。仍要使用吗？"),
+    ("This skin may be hard to read\n\nIts text and background colors are too similar. Use it anyway?", "文字可能看不清楚\n\n此皮肤的文字和背景颜色过于接近。\n仍要使用吗？"),
     ("Use anyway", "仍然使用"),
 
     // 설정: 측정

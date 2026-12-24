@@ -172,7 +172,7 @@ pub const TEXT: super::Table = &[
     ("Use the &Night skin when Windows is dark", "Windows がダークモードのときは「夜」を使う(&N)"),
     ("Open skin &folder", "スキンフォルダー(&F)"),
     ("Put a skin you made in this folder\nand it appears in the list above.", "自作のスキンをこのフォルダーに入れると、\n上の一覧に表示されます。"),
-    ("This skin may be hard to read\n\nIts text and background colors are too similar. Use it anyway?", "文字が読みにくいかもしれません\n\nこのスキンは文字と背景の色が似ています。それでも使いますか？"),
+    ("This skin may be hard to read\n\nIts text and background colors are too similar. Use it anyway?", "文字が読みにくいかもしれません\n\nこのスキンは文字と背景の色が似ています。\nそれでも使いますか？"),
     ("Use anyway", "それでも使う"),
 
     // 설정: 측정
