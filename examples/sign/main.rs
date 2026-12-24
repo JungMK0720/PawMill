@@ -1,4 +1,10 @@
-//! 배포 파일에 서명하는 개발자용 도구. 쓰는 법은 docs/RELEASE.md에 있다.
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 배포 파일에 서명하는 개발자용 도구
+ *
+ * 쓰는 법은 docs/RELEASE.md에 있다.
+ */
 
 #[path = "../../src/crypto.rs"]
 mod crypto;

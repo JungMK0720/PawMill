@@ -1,4 +1,8 @@
-//! 러닝머신 창의 위치와 크기 계산
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 러닝머신 창의 위치와 크기 계산
+ */
 
 use crate::render::{H, W};
 

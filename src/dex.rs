@@ -1,4 +1,8 @@
-//! 도감 창
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 해금한 동물을 보고 함께 달릴 동물을 고르는 도감 창
+ */
 
 use crate::{ui, with_app};
 use pawmill::{day, friends::FRIENDS};

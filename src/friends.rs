@@ -1,7 +1,16 @@
-//! 도감에 있는 동물과 해금 시간
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 도감에 있는 동물과 해금 시간
+ */
 
 use crate::render::Sheet;
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 이름과 시간만 있던 표에 그림과 제작자를 함께 둠
+ * Expected Effect: Adding a new friend takes one line and one image
+ */
 pub struct Friend {
     /// `state.txt`와 그림 폴더에서 쓰는 이름표
     pub id: &'static str,
@@ -55,6 +64,11 @@ pub fn opened(total: i64) -> usize {
     FRIENDS.iter().filter(|f| f.hours * 3600 <= total).count()
 }
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 누적 시간이 아니라 실제로 열린 동물 수로 다음 동물을 찾음
+ * Expected Effect: The next goal stays correct even when the total time goes down
+ */
 /// 앞에서부터 `open`마리가 열렸을 때 다음 동물과 남은 시간(초). 모두 열었으면 없다.
 pub fn next(open: usize, total: i64) -> Option<(&'static str, i64)> {
     FRIENDS.get(open).map(|f| (f.name, f.left(total)))

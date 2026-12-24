@@ -1,4 +1,10 @@
-//! 서명 키 만들기와 서명. 개발자용 도구와 시험에서만 쓰고 배포하는 앱에는 들어가지 않는다.
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 서명 키 만들기와 서명
+ *
+ * 개발자용 도구와 시험에서만 쓰고 배포하는 앱에는 들어가지 않는다.
+ */
 
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Security::Cryptography::*;

@@ -1,7 +1,11 @@
-//! 활동 기록과 저장. 한 줄에 `시작 끝 종류`를 적는 텍스트 파일이다.
-//!
-//! 1분 이상 입력이 없던 구간도 종류와 함께 남긴다. 그래야 자리비움 기준을
-//! 바꿨을 때 지난 기록까지 다시 계산할 수 있다.
+/*
+ * Date: 24DEC2026
+ * Author: Jung Minkyu
+ * Purpose: 활동 기록의 저장과 집계
+ *
+ * 한 줄에 `시작 끝 종류`를 적는 텍스트 파일이다. 1분 이상 입력이 없던 구간도 종류와 함께 남긴다.
+ * 그래야 자리비움 기준을 바꿨을 때 지난 기록까지 다시 계산할 수 있다.
+ */
 
 use crate::sync::{self, Log, Seen, Status};
 use std::{
@@ -233,6 +237,11 @@ struct Synced {
     result: Result<usize, String>,
 }
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 지난 기록은 합계만 메모리에 두고, 다른 PC의 기록과 지운 시간을 함께 계산
+ * Expected Effect: Memory use stays flat for years of records, and synced totals stay correct
+ */
 pub struct Store {
     dir: PathBuf,
     rules: Rules,
@@ -301,6 +310,11 @@ impl Store {
             .and_then(|mut f| f.write_all(text.as_bytes()).and_then(|_| f.sync_data()))
     }
 
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: 쓰기에 실패한 기록을 버리지 않고 메모리에 두었다가 다시 씀
+     * Expected Effect: No work time is lost when the disk is full or the file is locked for a moment
+     */
     /// 끝난 기록을 더한다. 디스크 오류가 나면 메모리에 두고 다음에 다시 쓴다.
     pub fn add(&mut self, records: Vec<Record>) {
         if !records.is_empty() {
