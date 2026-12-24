@@ -1,0 +1,36 @@
+name: 버그 알리기 / Report a bug
+description: 앱이 뜻대로 움직이지 않을 때 알려 주세요. / Let us know when something does not work as expected.
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 어떤 일이 있었나요? / What happened?
+      description: 원래 어떻게 되어야 하는지도 함께 적어 주세요. / Include what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 다시 일어나게 하는 방법 / Steps to reproduce
+      placeholder: |
+        1. 앱을 엽니다 / Open the app
+        2. ...
+        3. 문제가 나타납니다 / See the issue
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 버전 / Version
+      description: 앱 버전은 설정의 정보에서 볼 수 있습니다. / Find the app version in the About section of Settings.
+      placeholder: PawMill 0.1.0, Windows 11 24H2
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 그림이나 더 알려 줄 것 / Screenshots or extra details
+      description: "참고: 기록 파일에는 일한 시각이 담겨 있으니 올리지 마세요. / Note: Do not upload your record files, as they contain the times you worked."
+    validations:
+      required: false
