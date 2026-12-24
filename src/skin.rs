@@ -7,7 +7,7 @@
  * 실행되는 것은 담을 수 없고, 빠지거나 틀린 값은 그 값만 기본 스킨을 쓴다.
  */
 
-use crate::tr;
+use crate::{render::Paint, tr};
 
 /// 창에서 색이 맡는 일
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,46 +88,6 @@ impl Colors {
         [Back, Paper, Side, Picked].into_iter().all(|c| over(Ink, c, 4.5))
             && [Back, Paper].into_iter().all(|c| over(Faint, c, 3.0))
             && over(Paper, Accent, 3.0)
-    }
-}
-
-/// 운동 기구의 색(0xAARRGGBB)
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Paint {
-    pub metal: u32,
-    pub light: u32,
-    pub dark: u32,
-    pub point: u32,
-    pub belt: u32,
-    pub shine: u32,
-    pub mark: u32,
-    pub screen: u32,
-    pub digit: u32,
-    pub label: u32,
-    pub leaf: u32,
-    pub grass: u32,
-    pub soil: u32,
-    pub bubble: u32,
-}
-
-impl Default for Paint {
-    fn default() -> Paint {
-        Paint {
-            metal: 0xFF8A_94A6,
-            light: 0xFFB9_C2D0,
-            dark: 0xFF5B_6578,
-            point: 0xFFFF_7A59,
-            belt: 0xFF2E_3340,
-            shine: 0xFF4A_5162,
-            mark: 0xFF7B_8499,
-            screen: 0xFF16_2420,
-            digit: 0xFF9C_F0A8,
-            label: 0xFF6F_B87C,
-            leaf: 0xFF3F_8F6B,
-            grass: 0xFF7C_B66A,
-            soil: 0xFF9A_7558,
-            bubble: 0xFFFF_FBF0,
-        }
     }
 }
 
@@ -314,6 +274,37 @@ mod tests {
         assert_eq!(s.paint, Paint { metal: 0xFF01_0203, ..Paint::default() });
         // 어두운 바탕에 기본 글자색이 남아 읽기 어렵다
         assert!(!s.colors.readable());
+    }
+
+    /// 스킨마다 모든 운동을 그려 `target/skins.png`로 저장한다. 눈으로 확인할 때 쓴다.
+    #[test]
+    fn draws_every_skin() {
+        use crate::{
+            friends::FRIENDS,
+            render::{draw, Scene, H, W},
+            tracker::Mood,
+            workout::Workout,
+        };
+        let (w, h) = (W * Workout::ALL.len(), H * SKINS.len());
+        let mut all = vec![0u8; w * h * 3];
+        for (column, workout) in Workout::ALL.into_iter().enumerate() {
+            let sheet = FRIENDS[0].sheet(workout).unwrap();
+            let scene = Scene::new(workout, Mood::Run, 1, "3:42".into(), true);
+            for (row, skin) in SKINS.iter().enumerate() {
+                let mut out = vec![0; W * H];
+                draw(&sheet, &scene, &skin.load().paint, (W, H), &mut out);
+                assert!(out.iter().all(|p| matches!(p >> 24, 0 | 255)), "{}", skin.id);
+                for (i, p) in out.into_iter().enumerate() {
+                    let back = if row == 1 { 0x20_2024 } else { 0xF3_F3F3 };
+                    let [_, rgb @ ..] = if p == 0 { back } else { p }.to_be_bytes();
+                    let at = ((row * H + i / W) * w + column * W + i % W) * 3;
+                    all[at..at + 3].copy_from_slice(&rgb);
+                }
+            }
+        }
+        let mut e = png::Encoder::new(std::fs::File::create("target/skins.png").unwrap(), w as u32, h as u32);
+        e.set_color(png::ColorType::Rgb);
+        e.write_header().unwrap().write_image_data(&all).unwrap();
     }
 
     #[test]
