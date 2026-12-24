@@ -17,7 +17,7 @@ use std::mem::replace;
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 배율 대신 퍼센트 크기를 저장하고, 열린 동물 수 대신 가장 길었던 누적 시간을 기억해 동물과 운동을 함께 엶. 고른 스킨도 기억함
+ * Purpose: 배율 대신 퍼센트 크기를 저장하고, 열린 동물 수 대신 가장 길었던 누적 시간을 기억해 동물과 운동을 함께 엶. 고른 스킨과 어두운 모드를 따라갈지도 기억함
  * Expected Effect: Anything unlocked stays unlocked even after records are erased, and new kinds of unlocks need no new counters
  */
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

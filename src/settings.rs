@@ -156,7 +156,7 @@ thread_local! {
     static VIEW: RefCell<Option<View>> = const { RefCell::new(None) };
     /// 마지막으로 본 분류
     static PAGE: Cell<usize> = const { Cell::new(GENERAL) };
-    /// 언어나 스킨을 바꿔서 창을 다시 여는 중이면 초점이 돌아갈 컨트롤
+    /// 창을 열 때 초점이 놓일 컨트롤. 다시 여는 중이면 닫기 전에 초점이 있던 것이다.
     static RETURN_TO: Cell<i32> = const { Cell::new(SIDEBAR) };
 }
 
@@ -171,6 +171,16 @@ pub fn open() {
     unsafe {
         if IsChild(window, GetFocus()) == 0 {
             SetFocus(item(window, first));
+        }
+    }
+}
+
+/// 창을 다시 열기 전에 부른다. 다시 열면 지금 초점이 있는 컨트롤에 초점을 둔다.
+pub fn keep_focus() {
+    unsafe {
+        let focus = GetFocus();
+        if ui::find(CLASS).is_some_and(|window| IsChild(window, focus) != 0) {
+            RETURN_TO.set(GetDlgCtrlID(focus));
         }
     }
 }
@@ -421,7 +431,7 @@ fn fill_skins(window: HWND) {
         };
         send(list, CB_ADDSTRING, 0, system::wide(&text).as_ptr() as isize);
     }
-    with_view(|v| v.skins = skins);
+    with_view(|v| (v.skins, v.skin_problem) = (skins, None));
     if let Some(now) = with_app(|a| a.skin_id().to_string()) {
         let at = all.iter().position(|s| s.id == now);
         send(list, CB_SETCURSEL, at.unwrap_or(0), 0);
@@ -436,13 +446,12 @@ fn pick_skin(window: HWND, i: usize) {
         trf!("아직 잠겨 있어요. 앞으로 {} 더 일하면 열려요.", "Still locked. {} of work to go.", left);
     with_view(|v| v.skin_problem = (hours > 0).then_some(locked));
     if hours == 0 && id != now {
-        RETURN_TO.set(SKIN);
         look::choose(window, &id);
     }
     skin_changed(window);
 }
 
-/// 화면을 맞춘다. 보이는 스킨이 그대로면 창을 다시 열지 않으므로 초점을 되돌릴 일도 없다.
+/// 화면을 맞춘다. 묻는 동안 창이 닫혔을 수도 있다.
 fn skin_changed(window: HWND) {
     if unsafe { IsWindow(window) } != 0 {
         show_screen(window, false);
@@ -646,7 +655,7 @@ fn refresh(window: HWND, fresh: bool) {
     let counted = with_view(|v| replace(&mut v.total, total) != total) == Some(true);
     match PAGE.get() {
         GENERAL => show_general(window),
-        SCREEN => show_screen(window, fresh),
+        SCREEN => show_screen(window, changed || counted),
         TIME => show_time(window, fresh, changed || counted),
         RULES if changed => show_rules(window),
         DATA => show_data(window),
@@ -1167,11 +1176,7 @@ fn command(window: HWND, id: i32, code: u32) {
         (LANGUAGE, CBN_SELCHANGE | CBN_CLOSEUP) => {
             let now = with_app(|a| a.config.language);
             if let Some(new) = picked().map(|i| LANGUAGES[i]).filter(|&l| Some(l) != now) {
-                let before = lang::now();
                 save(window, "language", new.id());
-                if lang::now() != before {
-                    RETURN_TO.set(LANGUAGE);
-                }
             }
         }
         // 폴더에 막 넣은 스킨도 보이게 한다
@@ -1253,7 +1258,6 @@ fn click(window: HWND, id: i32) {
         }
         HOTKEY_OFF => set_hotkey(window, None),
         FOLLOW_DARK => {
-            RETURN_TO.set(FOLLOW_DARK);
             with_app(|a| a.follow_dark(on()));
             skin_changed(window);
         }

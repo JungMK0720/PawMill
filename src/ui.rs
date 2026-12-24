@@ -76,7 +76,7 @@ pub fn brush(dc: HDC, color: Color) -> LRESULT {
  * Expected Effect: A window can always be found even while a preview shows the same one
  */
 /// 이 프로세스가 띄운 창
-fn find(class: &str) -> Option<HWND> {
+pub fn find(class: &str) -> Option<HWND> {
     let class = wide(class);
     let mut window = null_mut();
     loop {

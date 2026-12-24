@@ -133,7 +133,7 @@ impl Surface {
 
     /*
      * Fixed: 24DEC2026
-     * Purpose: 정수배가 아닌 크기에서도 말풍선 안쪽만 불투명하게 만듦
+     * Purpose: 정수배가 아닌 크기에서도 말풍선 안쪽만 불투명하게 만들고, 글자색을 스킨에 맞춤
      * Expected Effect: Text stays readable and the bubble outline stays clean at every size
      */
     /// 말풍선 글자. GDI는 알파를 지우므로 쓴 뒤에 다시 불투명하게 만든다.
@@ -336,10 +336,10 @@ impl App {
 
     /*
      * Fixed: 24DEC2026
-     * Purpose: 동물뿐 아니라 운동도 도감에서 고르게 함
+     * Purpose: 동물뿐 아니라 운동과 스킨도 도감에서 고르게 함
      * Expected Effect: Every kind of unlock is picked and saved the same way
      */
-    /// 도감에서 고른 동물이나 운동으로 바꾼다. 잠긴 것은 고를 수 없다.
+    /// 도감에서 고른 것으로 바꾼다. 잠긴 것은 고를 수 없다.
     fn choose(&mut self, prize: Prize) {
         if !self.state.opened(prize) {
             return;
@@ -347,6 +347,10 @@ impl App {
         let chosen = match prize {
             Prize::Friend(_) => &mut self.state.character,
             Prize::Workout(_) => &mut self.state.workout,
+            Prize::Skin(s) => {
+                self.choose_skin(s.id);
+                return;
+            }
         };
         *chosen = Some(prize.id().into());
         self.save_state();
@@ -354,8 +358,9 @@ impl App {
         self.tray_icon();
     }
 
-    /// 고른 동물과 운동의 그림을 읽는다. 그 운동을 하는 그림이 없는 동물은 러닝머신에서 달린다.
+    /// 고른 스킨을 입히고, 고른 동물과 운동의 그림을 읽는다. 그 운동을 하는 그림이 없는 동물은 러닝머신에서 달린다.
     fn dress(&mut self) {
+        self.apply_skin();
         let (friend, workout) = (self.state.friend(), self.state.workout());
         let workout = if friend.can(workout) { workout } else { Workout::Treadmill };
         let Ok(sheet) = friend.sheet(workout) else { return };
@@ -768,7 +773,7 @@ fn keep_from(now: i64, config: &Config) -> i64 {
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 제목 표시줄처럼 끌게 하던 방식을 버리고 마우스를 직접 처리하고, 바꾸기를 마치면 설정 창으로 돌아감
+ * Purpose: 제목 표시줄처럼 끌게 하던 방식을 버리고 마우스를 직접 처리하고, 바꾸기를 마치면 설정 창으로 돌아감. Windows의 어두운 모드와 고대비 모드를 따라감
  * Expected Effect: Dragging a corner resizes the window, dragging elsewhere moves it, and keyboard users return to where they were
  */
 unsafe extern "system" fn window_proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -884,6 +889,8 @@ unsafe extern "system" fn window_proc(window: HWND, msg: u32, wp: WPARAM, lp: LP
             }
         }
         WM_LANGUAGE => {
+            // 다른 창을 여닫는 동안에도 초점이 옮겨 간다
+            settings::keep_focus();
             // 뒤에 여는 창이 앞에 놓인다. 바꾸는 곳인 설정 창이 가려지지 않게 한다.
             ui::reopen(dex::CLASS, dex::open);
             ui::reopen(stats::CLASS, stats::open);

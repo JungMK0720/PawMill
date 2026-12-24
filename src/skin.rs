@@ -81,9 +81,9 @@ impl Colors {
         }))
     }
 
-    /// 꼭 적는 여섯 색만으로 만든다. 순서는 바탕, 글자, 흐린 글자, 강조, 카드, 선이다.
-    pub fn from_six(colors: [u32; 6]) -> Colors {
-        Colors::new(std::array::from_fn(|i| colors.get(i).copied()))
+    /// `KEYS` 순서로 적은 색
+    pub fn all(colors: [u32; KEYS.len()]) -> Colors {
+        Colors(colors)
     }
 
     /// 어두운 바탕인지. 스크롤 막대처럼 Windows가 그리는 것을 맞출 때 쓴다.

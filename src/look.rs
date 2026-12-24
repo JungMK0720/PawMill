@@ -134,7 +134,8 @@ impl App {
 fn windows_colors() -> Colors {
     let color = |i| unsafe { GetSysColor(i) }.swap_bytes() >> 8;
     let (back, ink) = (color(COLOR_WINDOW), color(COLOR_WINDOWTEXT));
-    Colors::from_six([back, ink, ink, color(COLOR_HIGHLIGHT), back, ink])
+    let (strong, gray) = (color(COLOR_HIGHLIGHT), color(COLOR_GRAYTEXT));
+    Colors::all([back, ink, ink, strong, back, ink, back, skin::mix(back, strong, 20), ink, gray, back])
 }
 
 /// 스킨을 고른다. 글자가 잘 안 보이는 스킨이면 먼저 묻는다. `with_app` 안에서 부르면 안 된다.
