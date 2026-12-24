@@ -1,0 +1,23 @@
+name: 기능 제안하기 / Suggest an idea
+description: 바랐던 기능이나 고쳤으면 하는 점을 편하게 들려주세요. / Share a feature idea or something you would like to improve.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 어떤 점이 불편한가요? / What problem are you running into?
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: 어떻게 바뀌면 좋을까요? / How would you like it to change?
+    validations:
+      required: true
+  - type: checkboxes
+    id: check
+    attributes:
+      label: 확인 / Check
+      options:
+        - label: "[받지 않는 것](https://github.com/JungMK0720/PawMill/blob/main/CONTRIBUTING.md#받지-않는-것) 목록에 들어 있지 않습니다. / This is not on the [what we don't accept](https://github.com/JungMK0720/PawMill/blob/main/CONTRIBUTING.md#what-we-dont-accept) list."
+          required: true
