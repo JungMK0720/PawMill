@@ -4,7 +4,10 @@
  * Purpose: 해금한 동물을 보고 함께 달릴 동물을 고르는 도감 창
  */
 
-use crate::{ui, with_app};
+use crate::{
+    ui::{self, Area},
+    with_app,
+};
 use pawmill::{day, friends::FRIENDS, tr, trf};
 use std::{cell::RefCell, ptr::null};
 use windows_sys::Win32::{
@@ -14,8 +17,6 @@ use windows_sys::Win32::{
 };
 
 pub const CLASS: &str = "PawMillDex";
-
-type Area = (i32, i32, i32, i32);
 
 const COLUMNS: usize = 3;
 const CARD: (i32, i32) = (176, 200);
