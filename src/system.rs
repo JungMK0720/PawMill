@@ -6,6 +6,7 @@
  * 읽은 앱 경로와 창 제목은 저장하지 않는다.
  */
 
+use pawmill::lang::Lang;
 use std::{
     mem::{size_of, zeroed},
     time::{SystemTime, UNIX_EPOCH},
@@ -18,9 +19,9 @@ use windows_sys::Win32::{
     UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
 };
 
-/// Windows 표시 언어가 한국어인지
-pub fn korean() -> bool {
-    unsafe { GetUserDefaultUILanguage() & 0x3FF == 0x12 }
+/// Windows 표시 언어에 맞는 화면 언어
+pub fn language() -> Lang {
+    Lang::from_windows(unsafe { GetUserDefaultUILanguage() })
 }
 
 /// 지금 쓰지 않는 메모리를 Windows에 돌려준다. 다시 쓰는 부분만 필요할 때 돌아온다.

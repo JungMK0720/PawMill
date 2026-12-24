@@ -14,7 +14,7 @@ use crate::{
     with_app, App,
 };
 use pawmill::{
-    day,
+    day, lang,
     records::{clip, total_in, Span},
     skin::Color,
     sync::Status,
@@ -157,29 +157,33 @@ impl View {
         let late = |t| day::date(t, self.offset) != day::date(self.chosen, self.offset);
         let (from, to) = (self.time(start), self.time(end));
         match (late(start), late(end)) {
-            (true, _) => trf!("다음 날 {from} ~ {to}", "{from} – {to} (next day)"),
-            (_, true) => trf!("{from} ~ 다음 날 {to}", "{from} – {to} (next day)"),
-            _ => trf!("{from} ~ {to}", "{from} – {to}"),
+            (true, _) => trf!("다음 날 {} ~ {}", "{} – {} (next day)", from, to),
+            (_, true) => trf!("{} ~ 다음 날 {}", "{} – {} (next day)", from, to),
+            _ => trf!("{} ~ {}", "{} – {}", from, to),
         }
     }
 
     fn weekday(&self, day: i64) -> &'static str {
-        let names = tr!(
-            ["월", "화", "수", "목", "금", "토", "일"],
-            ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-        );
+        let names = [
+            tr!("월", "Mon"),
+            tr!("화", "Tue"),
+            tr!("수", "Wed"),
+            tr!("목", "Thu"),
+            tr!("금", "Fri"),
+            tr!("토", "Sat"),
+            tr!("일", "Sun"),
+        ];
         names[((day - day::week_start(day, self.offset, self.hour)) / DAY) as usize]
     }
 
     /// `12.24`, `Dec 24`. `year`면 올해가 아닌 날짜에 연도를 붙인다.
     fn date(&self, day: i64, year: bool) -> String {
-        let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
         let (y, m, d) = day::date(day, self.offset);
-        let month = months[m as usize - 1];
+        let month = lang::month(m);
         if year && y != day::date(self.now.day, self.offset).0 {
-            trf!("{y}.{m}.{d}", "{month} {d}, {y}")
+            trf!("{0}.{1}.{2}", "{1} {2}, {0}", y, month, d)
         } else {
-            trf!("{m}.{d}", "{month} {d}")
+            trf!("{}.{}", "{} {}", month, d)
         }
     }
 
@@ -191,7 +195,7 @@ impl View {
     /// 고른 날의 날짜와 일한 시간. 그래프의 이름으로도 써서 화면 읽기 프로그램이 읽을 수 있게 한다.
     fn name(&self) -> String {
         let total = day::hm(total_in(&self.sessions(), i64::MIN, i64::MAX));
-        trf!("{} · 합계 {total}", "{} · {total} total", self.title())
+        trf!("{} · 합계 {}", "{} · {} total", self.title(), total)
     }
 
     /// 적은 시각으로 지울 범위를 정한다. 안 되면 고칠 칸과 이유를 돌려준다.
@@ -232,8 +236,12 @@ impl View {
         let title = |text: &str, x, y, w| p.text(text, (x, y, w, 22), 14, true, ui::INK, DT_LEFT);
         let note = |text: &str, x, y, w, align| p.text(text, (x, y, w, 18), 12, false, ui::FAINT, align);
 
-        let names =
-            tr!(["오늘", "이번 주", "이번 달", "전체"], ["Today", "This week", "This month", "All time"]);
+        let names = [
+            tr!("오늘", "Today"),
+            tr!("이번 주", "This week"),
+            tr!("이번 달", "This month"),
+            tr!("전체", "All time"),
+        ];
         for (i, (name, sum)) in names.iter().zip(self.sums()).enumerate() {
             let x = 24 + i as i32 * 151;
             p.frame((x, 16, 139, 60), 0, unit, LINE, PAPER);
@@ -273,16 +281,17 @@ impl View {
         let count = match sessions.len() {
             0 => tr!("이날은 기록이 없습니다", "No work time on this day").into(),
             1 => tr!("작업한 구간 1개", "1 session").into(),
-            n => trf!("작업한 구간 {n}개", "{n} sessions"),
+            n => trf!("작업한 구간 {}개", "{} sessions", n),
         };
         title(&count, 24, 394, 300);
         title(tr!("잘못 잡힌 시간 지우기", "Delete time tracked by mistake"), 348, 394, 268);
         let hint = tr!(
-            ["목록에서 구간을 고르세요. 시각을 좁히면", "그 안의 일부만 지울 수 있습니다."],
-            ["Select a session in the list. Narrow", "the times to delete only part of it."]
+            "목록에서 구간을 고르세요. 시각을 좁히면\n그 안의 일부만 지울 수 있습니다.",
+            "Select a session in the list. Narrow\nthe times to delete only part of it."
         );
-        note(hint[0], 348, 418, 268, DT_LEFT);
-        note(hint[1], 348, 435, 268, DT_LEFT);
+        for (line, y) in hint.lines().zip([418, 435]) {
+            note(line, 348, y, 268, DT_LEFT);
+        }
         p.text(tr!("~", "–"), (412, 484, 16, 24), 13, false, ui::INK, DT_CENTER);
     }
 
@@ -305,8 +314,7 @@ impl View {
             let color = if seconds > 0 { ui::INK } else { ui::FAINT };
             p.text(&day::hm(seconds), (x, BASE - height - 20, COLUMN, 18), 13, chosen, color, DT_CENTER);
             let weekday = self.weekday(day);
-            let weekday =
-                if today { trf!("오늘 ({weekday})", "Today ({weekday})") } else { weekday.into() };
+            let weekday = if today { trf!("오늘 ({})", "Today ({})", weekday) } else { weekday.into() };
             p.text(&weekday, (x, BASE + 3, COLUMN, 18), 12, chosen, ui::INK, DT_CENTER);
             p.text(&self.date(day, false), (x, BASE + 18, COLUMN, 18), 12, false, ui::FAINT, DT_CENTER);
         }
@@ -480,8 +488,9 @@ fn erase(window: HWND) {
         None => return,
     };
     let mut text = trf!(
-        "이 시간을 지울까요?\n\n{what}\n\n지우면 되돌릴 수 없습니다.",
-        "Delete this time?\n\n{what}\n\nThis can't be undone."
+        "이 시간을 지울까요?\n\n{}\n\n지우면 되돌릴 수 없습니다.",
+        "Delete this time?\n\n{}\n\nThis can't be undone.",
+        what
     );
     if with_app(|a| a.sync_status()) != Some(Status::Off) {
         text += tr!(
@@ -494,7 +503,7 @@ fn erase(window: HWND) {
         return;
     }
     if let Some(Err(e)) = with_app(|a| a.clear_range(range.0, range.1)) {
-        return dialog::alert(window, &trf!("지우지 못했습니다.\n{e}", "Could not delete this time.\n{e}"));
+        return dialog::alert(window, &trf!("지우지 못했습니다.\n{}", "Could not delete this time.\n{}", e));
     }
     // 남은 구간의 시각이 새로 들어가도록 고쳐 적은 것을 되돌린다
     with_stats(|s| s.show(window, s.picked, false));
@@ -505,7 +514,7 @@ fn export(window: HWND) {
     let filter = (tr!("CSV 파일", "CSV file"), "csv");
     let Some(path) = pick::save(window, tr!("CSV 내보내기", "Export CSV"), filter) else { return };
     if let Some(Err(e)) = with_app(|a| a.export_csv(&path)) {
-        dialog::alert(window, &trf!("내보내지 못했습니다.\n{e}", "Could not export the file.\n{e}"));
+        dialog::alert(window, &trf!("내보내지 못했습니다.\n{}", "Could not export the file.\n{}", e));
     }
 }
 

@@ -8,8 +8,8 @@
 
 use crate::{system::wide, with_app};
 use pawmill::{
+    lang,
     skin::{Color, Colors},
-    tr,
 };
 use std::{
     cell::Cell,
@@ -303,13 +303,13 @@ pub fn enable(window: HWND, id: i32, on: bool, next: i32) {
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 영어 화면에는 Segoe UI를 씀. 맑은 고딕은 `\`를 원화 기호로 그림
- * Expected Effect: Folder paths show a real backslash in English
+ * Purpose: 화면 언어에 맞는 글꼴을 씀
+ * Expected Effect: Every language is drawn with its own Windows font
  */
 /// 다 쓰면 `DeleteObject`로 지워야 한다.
 pub fn font(window: HWND, size: i32, bold: bool) -> HFONT {
     let weight = if bold { FW_BOLD } else { FW_NORMAL } as i32;
-    let (face, quality) = (wide(tr!("맑은 고딕", "Segoe UI")), CLEARTYPE_QUALITY as u32);
+    let (face, quality) = (wide(lang::now().font()), CLEARTYPE_QUALITY as u32);
     unsafe { CreateFontW(-px(window, size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, quality, 0, face.as_ptr()) }
 }
 
