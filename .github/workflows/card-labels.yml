@@ -1,0 +1,46 @@
+# Date: 24DEC2026
+# Author: Jung Minkyu
+# Purpose: 작업 카드에서 고른 종류, 우선순위, 영역을 라벨로 옮긴다. 이슈 양식의 고르는 칸은 스스로 라벨을 바꾸지 못한다
+
+name: Card labels
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+concurrency: card-${{ github.event.issue.number }}
+
+jobs:
+  label:
+    # 다른 사람이 연 이슈의 순위는 저장소 주인이 정한다
+    if: github.event.issue.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 라벨 맞추기 / Sync labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          # 본문은 환경 변수로만 받는다. 아래 명령에 바로 끼워 넣으면 본문에 적힌 글이 명령으로 실행될 수 있다
+          BODY: ${{ github.event.issue.body }}
+        run: |
+          pick() { printf '%s\n' "$BODY" | tr -d '\r' | awk -v head="### $1" '$0 == head {on = 1; next} on && NF && !seen {seen = 1; print}'; }
+          args=()
+          sync() {
+            local group=$1 chosen one found=; chosen=$(pick "$2"); shift 2
+            for one in "$@"; do
+              if [ "$chosen" = "$one" ] || [ "${chosen%% (*}" = "$one" ]; then found=$one; fi
+            done
+            if [ -z "$found" ]; then echo "$group: 읽을 값이 없어 라벨을 그대로 둔다"; return; fi
+            for one in "$@"; do
+              if [ "$one" = "$found" ]; then args+=(--add-label "$group $one"); else args+=(--remove-label "$group $one"); fi
+            done
+          }
+          sync 종류 '종류 / Kind' '결함 · Bug' '기능 · Feature' '확인 · Verify' '문서 · Docs'
+          sync 우선순위 '우선순위 / Priority' '상 · High' '중 · Medium' '하 · Low'
+          sync 영역 '영역 / Area' '측정 · Tracking' '화면 · UI' '그림 · Art' '운영 · Ops'
+          if [ ${#args[@]} -gt 0 ]; then gh issue edit "$NUMBER" "${args[@]}"; fi

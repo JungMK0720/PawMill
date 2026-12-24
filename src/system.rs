@@ -6,6 +6,7 @@
  * 읽은 앱 경로와 창 제목은 저장하지 않는다.
  */
 
+use pawmill::lang::Lang;
 use std::{
     mem::{size_of, zeroed},
     time::{SystemTime, UNIX_EPOCH},
@@ -18,9 +19,9 @@ use windows_sys::Win32::{
     UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
 };
 
-/// Windows 표시 언어가 한국어인지
-pub fn korean() -> bool {
-    unsafe { GetUserDefaultUILanguage() & 0x3FF == 0x12 }
+/// Windows 표시 언어에 맞는 화면 언어
+pub fn language() -> Lang {
+    Lang::from_windows(unsafe { GetUserDefaultUILanguage() })
 }
 
 /// 지금 쓰지 않는 메모리를 Windows에 돌려준다. 다시 쓰는 부분만 필요할 때 돌아온다.
@@ -126,6 +127,32 @@ pub fn autostart() -> bool {
 
 pub fn set_autostart(on: bool) -> bool {
     write_value(RUN_KEY, "PawMill", on.then(autostart_command).as_deref())
+}
+
+/// Windows에서 앱을 어둡게 보이도록 정해 두었는지
+pub fn dark_mode() -> bool {
+    let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+    let (name, mut light, mut size) = (wide("AppsUseLightTheme"), 1u32, 4);
+    unsafe {
+        let (kind, out) = (std::ptr::null_mut(), &mut light as *mut u32 as _);
+        RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_DWORD, kind, out, &mut size);
+    }
+    light == 0
+}
+
+/// 고대비 모드인지. 이때는 사용자가 고른 Windows의 색을 따라야 한다.
+pub fn high_contrast() -> bool {
+    /// `HIGHCONTRASTW`
+    #[repr(C)]
+    struct Contrast {
+        size: u32,
+        flags: u32,
+        scheme: *mut u16,
+    }
+    let size = size_of::<Contrast>() as u32;
+    let mut c = Contrast { size, flags: 0, scheme: std::ptr::null_mut() };
+    unsafe { SystemParametersInfoW(SPI_GETHIGHCONTRAST, size, &mut c as *mut Contrast as _, 0) };
+    c.flags & 1 != 0
 }
 
 fn read_value(key: &str, name: &str) -> Option<Vec<u16>> {

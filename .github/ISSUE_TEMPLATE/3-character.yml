@@ -1,6 +1,6 @@
 name: 캐릭터 보내기 / Share a character
 description: 그림만 있으면 됩니다. 코드는 몰라도 괜찮습니다. / Just bring your art. No coding needed.
-labels: [character]
+labels: ["종류 기능 · Feature", "영역 그림 · Art"]
 body:
   - type: markdown
     attributes:
@@ -9,7 +9,7 @@ body:
     id: sprite
     attributes:
       label: 그림 / Sprite sheet
-      description: sprites.png 파일을 아래 칸에 끌어다 놓으세요. / Drag and drop your sprites.png file into the box below.
+      description: sprites.png 파일을 아래 칸에 끌어다 놓으세요. 운동 그림(workouts.png)도 있으면 함께 올려 주세요. / Drag and drop your sprites.png file into the box below. Include workouts.png as well if you have workout art.
     validations:
       required: true
   - type: input

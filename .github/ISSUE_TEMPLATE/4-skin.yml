@@ -1,0 +1,65 @@
+name: 스킨 보내기 / Share a skin
+description: skin.txt 내용만 있으면 됩니다. 코드는 몰라도 괜찮습니다. / Just bring your skin.txt. No coding needed.
+labels: ["종류 기능 · Feature", "영역 그림 · Art"]
+body:
+  - type: markdown
+    attributes:
+      value: "스킨 규칙은 [docs/SKINS.md](https://github.com/JungMK0720/PawMill/blob/main/docs/SKINS.md)에서 확인하세요. / See the skin rules in [docs/SKINS.md](https://github.com/JungMK0720/PawMill/blob/main/docs/SKINS.md#making-a-skin)."
+  - type: textarea
+    id: skin
+    attributes:
+      label: skin.txt 내용 / skin.txt content
+      description: skin.txt 내용을 아래 칸에 붙여 넣으세요. / Paste the contents of your skin.txt into the box below.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: image
+    attributes:
+      label: 알림창 그림 (선택) / Dialog image (optional)
+      description: dialog.png 파일이 있으면 아래 칸에 끌어다 놓으세요. 없으면 비워 두세요. / Drag and drop your dialog.png file into the box below if you have one. Leave this blank otherwise.
+    validations:
+      required: false
+  - type: input
+    id: name
+    attributes:
+      label: 스킨 이름 / Skin name
+      description: 한국어와 영어로 적어 주세요. 하나만 적어도 됩니다. / Write it in Korean and English, or just one of them.
+      placeholder: 바다, Ocean
+    validations:
+      required: true
+  - type: input
+    id: credit
+    attributes:
+      label: 도감에 표시할 제작자 이름 / Creator name to show in the collection
+    validations:
+      required: true
+  - type: dropdown
+    id: license
+    attributes:
+      label: 그림 라이선스 / Image license
+      options:
+        - 그림 없음 / No image
+        - CC BY 4.0 (판매 허용 / commercial use allowed)
+        - CC BY-NC 4.0 (판매 금지 / non-commercial only)
+    validations:
+      required: true
+  - type: dropdown
+    id: method
+    attributes:
+      label: 그림 제작 방법 / How the image was made
+      options:
+        - 그림 없음 / No image
+        - 직접 그림 / Hand-drawn
+        - 생성형 AI 사용 / Generative AI
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 확인 / Checks
+      options:
+        - label: 직접 만든 스킨이고 다른 작품의 것이 아닙니다. / This is my own skin and not from another work.
+          required: true
+        - label: 색은 GPL-3.0으로, 그림은 위에서 고른 라이선스로 공개하는 데 동의합니다. / I agree to release the colors under GPL-3.0 and any image under the license I chose above.
+          required: true

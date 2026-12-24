@@ -8,24 +8,25 @@
  */
 
 use crate::{
-    dialog, pick, system,
+    dialog, look, pick, system,
     ui::{self, Area},
     update, with_app, App,
 };
 use pawmill::{
     day,
     hotkey::{self, Hotkey},
-    lang::{self, Language},
+    lang::{self, Lang, Language},
     records::{total_in, Limits},
     rules::{self, By, Rule, KEYS},
     shape,
+    skin::Color,
     sync::{self, Status},
     tr, trf,
 };
 use std::{
     cell::{Cell, RefCell},
     env, fs, io,
-    mem::{replace, take, transmute, zeroed},
+    mem::{replace, take, zeroed},
     os::windows::process::CommandExt,
     path::Path,
     process::Command,
@@ -54,15 +55,16 @@ const RULE_ROW: i32 = 22;
 /// 규칙 목록에서 분류, 종류, 내용이 놓이는 왼쪽과 너비
 const COLUMNS: [(i32, i32); 3] = [(8, 72), (84, 116), (204, 212)];
 
-const SIDE_BACK: COLORREF = ui::rgb(0xF7, 0xF0, 0xE4);
-const PICKED: COLORREF = ui::rgb(0xD8, 0xEC, 0xEA);
-const PROBLEM: COLORREF = ui::rgb(0xB8, 0x32, 0x2A);
+const SIDE_BACK: Color = Color::Side;
+const PICKED: Color = Color::Picked;
+const PROBLEM: Color = Color::Problem;
 
 // 왼쪽 목록의 순서
 const GENERAL: usize = 0;
-const TIME: usize = 1;
-const RULES: usize = 2;
-const DATA: usize = 3;
+const SCREEN: usize = 1;
+const TIME: usize = 2;
+const RULES: usize = 3;
+const DATA: usize = 4;
 
 // 컨트롤 번호. 앞의 넷은 글의 모양만 나타내므로 여러 번 쓴다.
 const LABEL: i32 = 10;
@@ -106,8 +108,16 @@ const DATA_NOTE: i32 = 67;
 const OPEN_FOLDER: i32 = 68;
 const ERASE: i32 = 69;
 const WEBSITE: i32 = 70;
+const SKIN: i32 = 71;
+const SKIN_NOTE: i32 = 72;
+const FOLLOW_DARK: i32 = 73;
+const SKIN_FOLDER: i32 = 74;
 
-const LANGUAGES: [Language; 3] = [Language::Auto, Language::Korean, Language::English];
+/// 언어 고르기의 순서
+fn languages() -> impl Iterator<Item = Language> {
+    std::iter::once(Language::Auto).chain(Lang::ALL.map(Language::Only))
+}
+
 const MINUTE_KEYS: [&str; 3] = ["idle_minutes", "reading_minutes", "meeting_minutes"];
 /// 지난 7일을 다시 계산해 보여줄 기준(분)
 const COMPARED: [i64; 3] = [3, 5, 10];
@@ -137,6 +147,10 @@ struct View {
     editing: i32,
     /// 문제를 알리느라 빨갛게 보이는 글의 번호
     red: Vec<i32>,
+    /// 고르는 칸에 보이는 스킨의 이름표와 해금 시간(0이면 열렸다)
+    skins: Vec<(String, i64)>,
+    /// 방금 고른 잠긴 스킨에 대한 설명
+    skin_problem: Option<String>,
     /// 방금 누른 핫키로 바꾸지 않은 까닭
     hotkey_problem: Option<String>,
 }
@@ -145,8 +159,8 @@ thread_local! {
     static VIEW: RefCell<Option<View>> = const { RefCell::new(None) };
     /// 마지막으로 본 분류
     static PAGE: Cell<usize> = const { Cell::new(GENERAL) };
-    /// 언어를 바꿔서 창을 다시 여는 중인지
-    static REOPENING: Cell<bool> = const { Cell::new(false) };
+    /// 창을 열 때 초점이 놓일 컨트롤. 다시 여는 중이면 닫기 전에 초점이 있던 것이다.
+    static RETURN_TO: Cell<i32> = const { Cell::new(SIDEBAR) };
 }
 
 fn with_view<R>(f: impl FnOnce(&mut View) -> R) -> Option<R> {
@@ -156,7 +170,7 @@ fn with_view<R>(f: impl FnOnce(&mut View) -> R) -> Option<R> {
 pub fn open() {
     let (w, h) = WINDOW;
     let window = ui::open(CLASS, tr!("총총 설정", "PawMill Settings"), w, h, Some(proc));
-    let first = if REOPENING.take() { LANGUAGE } else { SIDEBAR };
+    let first = RETURN_TO.replace(SIDEBAR);
     unsafe {
         if IsChild(window, GetFocus()) == 0 {
             SetFocus(item(window, first));
@@ -164,19 +178,33 @@ pub fn open() {
     }
 }
 
-fn pages() -> [&'static str; 5] {
-    tr!(
-        ["일반", "측정", "앱 분류", "데이터", "정보"],
-        ["General", "Time tracking", "App rules", "Data", "About"]
-    )
+/// 창을 다시 열기 전에 부른다. 다시 열면 지금 초점이 있는 컨트롤에 초점을 둔다.
+pub fn keep_focus() {
+    unsafe {
+        let focus = GetFocus();
+        if ui::find(CLASS).is_some_and(|window| IsChild(window, focus) != 0) {
+            RETURN_TO.set(GetDlgCtrlID(focus));
+        }
+    }
+}
+
+fn pages() -> [&'static str; 6] {
+    [
+        tr!("일반", "General"),
+        tr!("화면", "Appearance"),
+        tr!("측정", "Time tracking"),
+        tr!("앱 분류", "App rules"),
+        tr!("데이터", "Data"),
+        tr!("정보", "About"),
+    ]
 }
 
 /// 규칙의 분류와 종류. `KEYS`와 같은 순서다.
 fn rule_names() -> [[&'static str; 3]; 2] {
-    tr!(
-        [["제외", "읽기", "회의"], ["앱 이름", "창 제목 단어", "폴더 경로"]],
-        [["Excluded", "Reading", "Meeting"], ["App name", "Word in title", "Folder path"]]
-    )
+    [
+        [tr!("제외", "Excluded"), tr!("읽기", "Reading"), tr!("회의", "Meeting")],
+        [tr!("앱 이름", "App name"), tr!("창 제목 단어", "Word in title"), tr!("폴더 경로", "Folder path")],
+    ]
 }
 
 // 컨트롤 다루기
@@ -304,6 +332,7 @@ fn show_page(window: HWND, page: usize) {
     ui::child(window, "STATIC", pages()[page], SS_OWNERDRAW, TITLE, (X, 18, W, 28));
     match page {
         GENERAL => general_page(window),
+        SCREEN => screen_page(window),
         TIME => time_page(window),
         RULES => rules_page(window),
         DATA => data_page(window),
@@ -325,7 +354,7 @@ fn row_heights(window: HWND) {
         send(item(window, id), LB_SETITEMHEIGHT, 0, px(height) as isize);
     }
     // 고르는 칸을 입력하는 칸과 같은 높이로 만든다. `usize::MAX`는 접혀 있을 때 보이는 줄이다.
-    for id in [LANGUAGE, SIZE, DAY_START, RULE_CLASS, RULE_BY] {
+    for id in [LANGUAGE, SKIN, SIZE, DAY_START, RULE_CLASS, RULE_BY] {
         let control = item(window, id);
         let mut r: RECT = unsafe { zeroed() };
         unsafe { GetWindowRect(control, &mut r) };
@@ -334,27 +363,36 @@ fn row_heights(window: HWND) {
     }
 }
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 고를 수 있는 언어를 늘리고, 시험 번역이면 알려 달라는 안내를 보여줌
+ * Expected Effect: Users find their own language by its own name, and know where to report odd wording
+ */
 fn general_page(window: HWND) {
     label(window, tr!("언어(&L)", "&Language"), (X, 62, 130));
     let auto = tr!("자동 (Windows 표시 언어)", "Automatic (Windows display language)");
-    choices(window, LANGUAGE, &[auto, "한국어", "English"], (FIELD, 62, 260));
-    check_box(window, AUTOSTART, tr!("Windows 시작 시 실행(&W)", "Start with &Windows"), 98);
+    let names: Vec<_> = std::iter::once(auto).chain(Lang::ALL.map(Lang::title)).collect();
+    choices(window, LANGUAGE, &names, (FIELD, 62, 260));
+    // 안내가 있으면 그 아래를 모두 내린다
+    let y = if lang::now().on_trial() { 28 } else { 0 };
+    if y > 0 {
+        let about = tr!(
+            "시험 번역입니다. 어색한 곳이 있으면 GitHub에 알려 주세요.",
+            "This is a trial translation. If something reads oddly, let us know on GitHub."
+        );
+        note(window, HINT, about, (X, 94, W, 20));
+    }
+    check_box(window, AUTOSTART, tr!("Windows 시작 시 실행(&W)", "Start with &Windows"), y + 98);
 
-    section(window, tr!("러닝머신", "Treadmill"), 140);
-    label(window, tr!("크기(&S)", "&Size"), (X, 170, 130));
-    let sizes = (shape::MIN..=shape::MAX).step_by(shape::STEP as usize);
-    let sizes: Vec<String> = sizes.map(|n| format!("{n}%")).collect();
-    choices(window, SIZE, &sizes, (FIELD, 170, 88));
-    button(window, ADJUST, tr!("화면에서 바꾸기(&E)", "&Adjust on screen"), (FIELD, 204, 148));
-    button(window, HOME, tr!("처음 위치로(&P)", "Reset &position"), (FIELD + 156, 204, 148));
-    label(window, tr!("핫키(&H)", "&Hotkey"), (X, 244, 130));
-    let field = edit(window, HOTKEY, ES_READONLY, (FIELD, 244, 148));
+    section(window, tr!("화면의 동물", "Animal on screen"), y + 140);
+    label(window, tr!("핫키(&H)", "&Hotkey"), (X, y + 170, 130));
+    let field = edit(window, HOTKEY, ES_READONLY, (FIELD, y + 170, 148));
     unsafe { SetWindowLongPtrW(field, GWLP_WNDPROC, hotkey_proc as *const () as isize) };
-    button(window, HOTKEY_OFF, tr!("끄기(&O)", "&Turn off"), (FIELD + 156, 243, 148));
-    note(window, HOTKEY_NOTE, "", (FIELD, 274, 304, 36));
+    button(window, HOTKEY_OFF, tr!("끄기(&O)", "&Turn off"), (FIELD + 156, y + 169, 148));
+    note(window, HOTKEY_NOTE, "", (FIELD, y + 200, 304, 38));
 
-    section(window, tr!("업데이트", "Updates"), 326);
-    check_box(window, AUTO_UPDATE, tr!("자동 업데이트(&U)", "&Update automatically"), 354);
+    section(window, tr!("업데이트", "Updates"), y + 252);
+    check_box(window, AUTO_UPDATE, tr!("자동 업데이트(&U)", "&Update automatically"), y + 280);
     let blocked = update::blocked();
     let about = match blocked {
         None => tr!(
@@ -369,8 +407,73 @@ fn general_page(window: HWND) {
             "Not available in this build.\nOnly the version from GitHub updates itself."
         ),
     };
-    note(window, HINT, about, (X + 18, 378, W - 18, 36));
+    note(window, HINT, about, (X + 18, y + 304, W - 18, 38));
     ui::enable(window, AUTO_UPDATE, blocked.is_none(), LANGUAGE);
+}
+
+fn screen_page(window: HWND) {
+    label(window, tr!("스킨(&K)", "S&kin"), (X, 62, 130));
+    choices(window, SKIN, &[""; 0], (FIELD, 62, 260));
+    note(window, SKIN_NOTE, "", (FIELD, 92, 304, 38));
+    let night = tr!("Windows가 어두우면 밤 스킨 쓰기(&N)", "Use the &Night skin when Windows is dark");
+    check_box(window, FOLLOW_DARK, night, 138);
+    button(window, SKIN_FOLDER, tr!("스킨 폴더 열기(&F)", "Open skin &folder"), (X, 174, 148));
+    let about = tr!(
+        "직접 만든 스킨을 이 폴더에 넣으면\n위 목록에 나타납니다.",
+        "Put a skin you made in this folder\nand it appears in the list above."
+    );
+    note(window, HINT, about, (X + 160, 170, W - 160, 38));
+
+    section(window, tr!("화면의 동물", "Animal on screen"), 228);
+    label(window, tr!("크기(&S)", "&Size"), (X, 258, 130));
+    let sizes = (shape::MIN..=shape::MAX).step_by(shape::STEP as usize);
+    let sizes: Vec<String> = sizes.map(|n| format!("{n}%")).collect();
+    choices(window, SIZE, &sizes, (FIELD, 258, 88));
+    button(window, ADJUST, tr!("화면에서 바꾸기(&E)", "&Adjust on screen"), (FIELD, 292, 148));
+    button(window, HOME, tr!("처음 위치로(&P)", "Reset &position"), (FIELD + 156, 292, 148));
+}
+
+/// 고르는 칸을 지금 있는 스킨으로 채운다. 그대로면 건드리지 않는다.
+fn fill_skins(window: HWND) {
+    let Some(all) = with_app(|a| a.skins()) else { return };
+    let list = item(window, SKIN);
+    let skins: Vec<_> = all.iter().map(|s| (s.id.clone(), if s.open { 0 } else { s.hours })).collect();
+    if with_view(|v| v.skins == skins) != Some(false) {
+        return;
+    }
+    send(list, CB_RESETCONTENT, 0, 0);
+    for s in &all {
+        let text = match s.open {
+            true => s.name.clone(),
+            false => trf!("{} (작업시간 {}시간에 열림)", "{} (unlocks at {} hours)", s.name, s.hours),
+        };
+        send(list, CB_ADDSTRING, 0, system::wide(&text).as_ptr() as isize);
+    }
+    with_view(|v| (v.skins, v.skin_problem) = (skins, None));
+    if let Some(now) = with_app(|a| a.skin_id().to_string()) {
+        let at = all.iter().position(|s| s.id == now);
+        send(list, CB_SETCURSEL, at.unwrap_or(0), 0);
+    }
+}
+
+fn pick_skin(window: HWND, i: usize) {
+    let Some(Some((id, hours))) = with_view(|v| v.skins.get(i).cloned()) else { return };
+    let Some((now, total)) = with_app(|a| (a.skin_id().to_string(), a.total)) else { return };
+    let left = day::hm((hours * 3600 - total).max(0) + 59);
+    let locked =
+        trf!("아직 잠겨 있어요. 앞으로 {} 더 일하면 열려요.", "Still locked. {} of work to go.", left);
+    with_view(|v| v.skin_problem = (hours > 0).then_some(locked));
+    if hours == 0 && id != now {
+        look::choose(window, &id);
+    }
+    skin_changed(window);
+}
+
+/// 화면을 맞춘다. 묻는 동안 창이 닫혔을 수도 있다.
+fn skin_changed(window: HWND) {
+    if unsafe { IsWindow(window) } != 0 {
+        show_screen(window, false);
+    }
 }
 
 fn time_page(window: HWND) {
@@ -379,7 +482,7 @@ fn time_page(window: HWND) {
         "Time without input still counts as work, up to these limits."
     );
     note(window, HINT, about, (X, 54, W, 20));
-    let names = tr!(["일반(&G)", "읽기(&R)", "회의(&M)"], ["&General", "&Reading", "&Meeting"]);
+    let names = [tr!("일반(&G)", "&General"), tr!("읽기(&R)", "&Reading"), tr!("회의(&M)", "&Meeting")];
     for (i, name) in names.into_iter().enumerate() {
         let (i, y) = (i as i32, 82 + 32 * i as i32);
         label(window, name, (X, y, 76));
@@ -399,19 +502,19 @@ fn time_page(window: HWND) {
         send(radio, BM_SETDONTCLICK, 1, 0);
     }
     let about = tr!(
-        "고르면 일반 기준이 바뀝니다.\n기준을 바꾸면 지난 기록도 다시 계산합니다. 열린 동물은 그대로입니다.",
-        "Choosing one changes the General limit.\nPast records are recalculated. Friends you've unlocked stay unlocked."
+        "고르면 일반 기준이 바뀝니다.\n기준을 바꾸면 지난 기록도 다시 계산합니다. 도감은 그대로입니다.",
+        "Choosing one changes the General limit.\nPast records are recalculated. Your collection stays as it is."
     );
-    note(window, HINT, about, (X, 244, W, 36));
+    note(window, HINT, about, (X, 244, W, 38));
 
     label(window, tr!("하루 시작 시각(&D)", "&Day starts at"), (X, 304, 130));
-    let hours: Vec<String> = (0..24).map(|h| trf!("{h}시", "{h}:00")).collect();
+    let hours: Vec<String> = (0..24).map(|h| trf!("{}시", "{}:00", h)).collect();
     choices(window, DAY_START, &hours, (FIELD, 304, 88));
     let about = tr!(
         "이 시각이 되기 전에 한 일은 전날로 셉니다.",
         "Work before this hour counts toward\nthe previous day."
     );
-    note(window, HINT, about, (FIELD, 334, 304, 36));
+    note(window, HINT, about, (FIELD, 334, 304, 38));
 }
 
 fn rules_page(window: HWND) {
@@ -420,7 +523,7 @@ fn rules_page(window: HWND) {
         "Apps without a rule count as General. Excluded wins over other rules.\nWords in the title only apply to browsers."
     );
     note(window, HINT, about, (X, 52, W, 38));
-    let heads = tr!(["분류", "종류", "내용"], ["Category", "Match by", "Value"]);
+    let heads = [tr!("분류", "Category"), tr!("종류", "Match by"), tr!("내용", "Value")];
     for (text, (x, w)) in heads.into_iter().zip(COLUMNS) {
         note(window, HINT, text, (X + 2 + x, 96, w, 20));
     }
@@ -462,12 +565,12 @@ fn data_page(window: HWND) {
         "OneDrive처럼 PC끼리 동기화되는 폴더를 PC마다 똑같이 골라 주세요.\n작업시간을 합쳐서 보여주고, 겹치는 시간은 한 번만 셉니다.",
         "Choose the same synced folder, such as OneDrive, on each PC.\nYour work time is combined, and overlapping time is counted once."
     );
-    note(window, HINT, about, (X, 80, W, 36));
+    note(window, HINT, about, (X, 80, W, 38));
     label(window, tr!("연동 폴더", "Sync folder"), (X, 124, 84));
     edit(window, SYNC_PATH, ES_READONLY, (X + 88, 124, W - 88));
     button(window, SYNC_PICK, tr!("폴더 고르기…(&F)", "Choose a &folder…"), (X, 156, 140));
     button(window, SYNC_OFF, tr!("연동 끄기(&T)", "&Turn off sync"), (X + 150, 156, 140));
-    note(window, SYNC_NOTE, "", (X, 190, W, 36));
+    note(window, SYNC_NOTE, "", (X, 190, W, 38));
 
     section(window, tr!("백업과 내보내기", "Backup and export"), 240);
     let about = tr!(
@@ -482,9 +585,14 @@ fn data_page(window: HWND) {
     section(window, tr!("내 기록", "Your records"), 340);
     button(window, OPEN_FOLDER, tr!("기록 폴더 열기(&O)", "&Open data folder"), (X, 368, 140));
     button(window, ERASE, tr!("전체 삭제…(&D)", "&Delete all…"), (X + 150, 368, 140));
-    note(window, DATA_NOTE, "", (X, 410, W, 36));
+    note(window, DATA_NOTE, "", (X, 410, W, 38));
 }
 
+/*
+ * Fixed: 25DEC2026
+ * Purpose: 그림뿐 아니라 개발에도 생성형 AI를 활용했음을 밝힘
+ * Expected Effect: Anyone can see how the app was made without leaving it.
+ */
 fn about_page(window: HWND) {
     section(window, &format!("{} {}", lang::name(), env!("CARGO_PKG_VERSION")), 56);
     let about = tr!(
@@ -495,30 +603,29 @@ fn about_page(window: HWND) {
     label(window, REPOSITORY, (X, 104, W));
     button(window, WEBSITE, tr!("GitHub에서 보기(&G)", "View on &GitHub"), (X, 134, 148));
 
-    let sections = tr!(
-        [
-            ("라이선스", "코드는 GPL-3.0, 그림은 CC BY 4.0입니다.\n그림은 생성형 AI로 만들었습니다."),
-            (
-                "저장하는 것",
-                "작업한 시간, 입력이 없던 시간, 앱 분류, 열린 동물, 설정\n내 PC에만 저장하고, 연동을 켜면 고른 폴더에도 저장합니다."
+    let sections = [
+        (
+            tr!("라이선스", "Licenses"),
+            tr!(
+                "코드는 GPL-3.0, 그림은 CC BY 4.0입니다.\n개발과 그림에 생성형 AI를 활용했습니다.",
+                "Code: GPL-3.0. Artwork: CC BY 4.0.\nGenerative AI was used for both development and artwork."
             ),
-            (
-                "저장하지 않는 것",
-                "키 입력, 창 제목, 어떤 앱을 썼는지\n직접 추가한 분류 규칙만 설정에 남습니다."
+        ),
+        (
+            tr!("저장하는 것", "What PawMill stores"),
+            tr!(
+                "작업한 시간, 입력이 없던 시간, 앱 분류, 도감, 설정\n내 PC에만 저장하고, 연동을 켜면 고른 폴더에도 저장합니다.",
+                "Work and idle time, app categories, your collection, and settings.\nIt all stays on this PC, plus the sync folder if you choose one."
             ),
-        ],
-        [
-            ("Licenses", "Code: GPL-3.0. Artwork: CC BY 4.0.\nThe artwork was made with generative AI."),
-            (
-                "What PawMill stores",
-                "Work and idle time, app categories, unlocked friends, and settings.\nIt all stays on this PC, plus the sync folder if you choose one."
-            ),
-            (
-                "What PawMill never stores",
+        ),
+        (
+            tr!("저장하지 않는 것", "What PawMill never stores"),
+            tr!(
+                "키 입력, 창 제목, 어떤 앱을 썼는지\n직접 추가한 분류 규칙만 설정에 남습니다.",
                 "Keystrokes, window titles, or which apps you used.\nOnly the app rules you add yourself are kept in the settings."
             ),
-        ]
-    );
+        ),
+    ];
     for (i, (title, text)) in sections.into_iter().enumerate() {
         let y = 184 + 84 * i as i32;
         section(window, title, y);
@@ -571,6 +678,7 @@ fn refresh(window: HWND, fresh: bool) {
     let counted = with_view(|v| replace(&mut v.total, total) != total) == Some(true);
     match PAGE.get() {
         GENERAL => show_general(window),
+        SCREEN => show_screen(window, changed || counted),
         TIME => show_time(window, fresh, changed || counted),
         RULES if changed => show_rules(window),
         DATA => show_data(window),
@@ -579,14 +687,13 @@ fn refresh(window: HWND, fresh: bool) {
 }
 
 fn show_general(window: HWND) {
-    let Some((language, wanted, auto_update, real, size)) = with_app(|a| {
+    let Some((language, wanted, auto_update, real)) = with_app(|a| {
         let c = &a.config;
-        (c.language, c.hotkey, c.auto_update, a.hotkey, a.shape.size)
+        (c.language, c.hotkey, c.auto_update, a.hotkey)
     }) else {
         return;
     };
-    select(item(window, LANGUAGE), LANGUAGES.iter().position(|&l| l == language).unwrap_or(0));
-    select(item(window, SIZE), ((size - shape::MIN) / shape::STEP) as usize);
+    select(item(window, LANGUAGE), languages().position(|l| l == language).unwrap_or(0));
     check(item(window, AUTOSTART), system::autostart());
     let updates = item(window, AUTO_UPDATE);
     check(updates, auto_update && unsafe { IsWindowEnabled(updates) != 0 });
@@ -600,10 +707,35 @@ fn show_general(window: HWND) {
     let problem = with_view(|v| v.hotkey_problem.clone()).flatten();
     let problem = problem.or((wanted != real).then(|| taken.into()));
     let about = tr!(
-        "러닝머신을 감추거나 보이는 키입니다.\n칸을 누르고 쓸 키를 함께 누르세요.",
-        "Hides or shows the treadmill.\nClick the box, then press the keys you want."
+        "동물을 감추거나 보이는 키입니다.\n칸을 누르고 쓸 키를 함께 누르세요.",
+        "Hides or shows the animal.\nClick the box, then press the keys you want."
     );
     tell(window, HOTKEY_NOTE, problem.as_deref().unwrap_or(about), problem.is_some());
+}
+
+fn show_screen(window: HWND, fresh: bool) {
+    let shown = with_app(|a| (a.skin_id().to_string(), !a.state.ignore_dark, a.shape.size));
+    let Some((skin, follow, size)) = shown else { return };
+    if fresh {
+        fill_skins(window);
+    }
+    if let Some(at) = with_view(|v| v.skins.iter().position(|s| s.0 == skin)).flatten() {
+        select(item(window, SKIN), at);
+    }
+    check(item(window, FOLLOW_DARK), follow);
+    select(item(window, SIZE), ((size - shape::MIN) / shape::STEP) as usize);
+    let problem = with_view(|v| v.skin_problem.clone()).flatten();
+    let about = if system::high_contrast() {
+        tr!("고대비 모드에서는 Windows 색을 씁니다.", "Windows colors are used in high contrast mode.")
+    } else if follow && system::dark_mode() {
+        tr!(
+            "Windows가 어두워 밤 스킨을 쓰고 있습니다.\n다른 스킨을 고르면 그 스킨을 계속 씁니다.",
+            "Night is on because Windows is dark.\nPick another skin to keep that one instead."
+        )
+    } else {
+        tr!("창과 알림창, 운동 기구의 모습이 함께 바뀝니다.", "Changes the windows, messages, and equipment.")
+    };
+    tell(window, SKIN_NOTE, problem.as_deref().unwrap_or(about), problem.is_some());
 }
 
 fn show_time(window: HWND, fresh: bool, changed: bool) {
@@ -643,7 +775,7 @@ fn compare(window: HWND, limits: Limits, day_start_hour: i64) {
     for (i, general) in COMPARED.into_iter().enumerate() {
         let spans = history.as_ref().map(|h| h.spans(&Limits { general: general * 60, ..limits }));
         let total = spans.map_or("-".into(), |s| day::hm(total_in(&s, from, now)));
-        show(item(window, COMPARE + i as i32), &trf!("{general}분  ·  {total}", "{general} min  ·  {total}"));
+        show(item(window, COMPARE + i as i32), &trf!("{}분  ·  {}", "{} min  ·  {}", general, total));
     }
 }
 
@@ -708,13 +840,13 @@ fn show_data(window: HWND) {
         Status::Ok { at, peers } => {
             let peers = match peers {
                 1 => tr!("다른 PC 1대", "1 other PC").into(),
-                n => trf!("다른 PC {n}대", "{n} other PCs"),
+                n => trf!("다른 PC {}대", "{} other PCs", n),
             };
             (format!("{} · {peers}", last(at)), false)
         }
         Status::Failed { reason, last: at } => {
             let at = at.map(|at| format!("\n{}", last(at))).unwrap_or_default();
-            (trf!("연동하지 못했습니다. {reason}{at}", "Couldn't sync. {reason}{at}"), true)
+            (trf!("연동하지 못했습니다. {}{}", "Couldn't sync. {}{}", reason, at), true)
         }
     };
     tell(window, SYNC_NOTE, &text, problem);
@@ -722,19 +854,13 @@ fn show_data(window: HWND) {
 
 /// "오늘 14:32"처럼 적는다. 오늘이 아니면 날짜를 적는다.
 fn moment(at: i64) -> String {
-    const MONTHS: [&str; 12] =
-        ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let offset = system::utc_offset();
     let clock = day::hm((at + offset).rem_euclid(86_400));
     let date @ (_, month, day) = day::date(at, offset);
     if date == day::date(system::now(), offset) {
-        return trf!("오늘 {clock}", "today at {clock}");
+        return trf!("오늘 {}", "today at {}", clock);
     }
-    if lang::english() {
-        format!("{} {day} at {clock}", MONTHS[month as usize - 1])
-    } else {
-        format!("{month}월 {day}일 {clock}")
-    }
+    trf!("{}월 {}일 {}", "{} {} at {}", lang::month(month), day, clock)
 }
 
 // 바꾸고 저장하기
@@ -760,7 +886,7 @@ fn saved(window: HWND, result: io::Result<()>) -> bool {
     };
     dialog::alert(
         window,
-        &trf!("설정을 저장하지 못했습니다.\n\n{why}", "Couldn't save the setting.\n\n{why}"),
+        &trf!("설정을 저장하지 못했습니다.\n\n{}", "Couldn't save the setting.\n\n{}", why),
     );
     false
 }
@@ -783,10 +909,11 @@ fn typed(window: HWND, id: i32) {
         v.editing
     });
     if value.is_some() {
-        let about = tr!(
-            ["규칙이 없는 모든 앱", "PDF, 문서", "맨 앞에 있는 동안만"],
-            ["Every app without a rule", "PDFs and documents", "Only while it's in front"]
-        );
+        let about = [
+            tr!("규칙이 없는 모든 앱", "Every app without a rule"),
+            tr!("PDF, 문서", "PDFs and documents"),
+            tr!("맨 앞에 있는 동안만", "Only while it's in front"),
+        ];
         tell(window, MINUTES_NOTE + i as i32, about[i], false);
     }
     if editing == Some(id) {
@@ -825,8 +952,9 @@ fn set_hotkey(window: HWND, new: Option<Hotkey>) {
     })
     .flatten();
     let taken = trf!(
-        "{text}\n다른 앱이 쓰고 있어 바꾸지 않았습니다.",
-        "{text}\nAnother app is using it. Nothing was changed."
+        "{}\n다른 앱이 쓰고 있어 바꾸지 않았습니다.",
+        "{}\nAnother app is using it. Nothing was changed.",
+        text
     );
     with_view(|v| v.hotkey_problem = result.is_none().then_some(taken));
     refresh(window, false);
@@ -970,7 +1098,7 @@ fn export(window: HWND, csv: bool) {
         ),
         Some(Err(e)) => dialog::alert(
             window,
-            &trf!("파일을 저장하지 못했습니다.\n\n{e}", "Couldn't save the file.\n\n{e}"),
+            &trf!("파일을 저장하지 못했습니다.\n\n{}", "Couldn't save the file.\n\n{}", e),
         ),
         None => {}
     }
@@ -995,13 +1123,14 @@ fn restore(window: HWND) {
             false,
         ),
         Some(Ok(n)) => {
-            tell(window, DATA_NOTE, &trf!("백업에서 기록 {n}개를 더했습니다.", "Records added: {n}"), false)
+            tell(window, DATA_NOTE, &trf!("백업에서 기록 {}개를 더했습니다.", "Records added: {}", n), false)
         }
         Some(Err(e)) => dialog::alert(
             window,
             &trf!(
-                "백업을 불러오지 못했습니다. 지금 기록은 그대로입니다.\n\n{e}",
-                "Couldn't import the backup. Your current records haven't changed.\n\n{e}"
+                "백업을 불러오지 못했습니다. 지금 기록은 그대로입니다.\n\n{}",
+                "Couldn't import the backup. Your current records haven't changed.\n\n{}",
+                e
             ),
         ),
         None => {}
@@ -1012,13 +1141,13 @@ fn erase(window: HWND) {
     let synced = with_app(|a| !a.config.sync_folder.is_empty() || sync::joined(&a.dir)) == Some(true);
     let ask = if synced {
         tr!(
-            "작업 기록을 모두 지울까요?\n\n연동하는 모든 PC에서 작업시간과 통계가 사라집니다. 되돌릴 수 없고, 백업을 불러와도 되살아나지 않습니다. 이미 열린 동물과 설정은 그대로 남습니다.\n\n기록을 남겨 두려면 먼저 백업이나 CSV로 저장하세요.",
-            "Delete all of your work records?\n\nWork time and statistics will be deleted on every PC you sync. This can't be undone, and importing a backup won't bring them back. Friends you've unlocked and your settings will stay.\n\nTo keep a copy, save a backup or CSV first."
+            "작업 기록을 모두 지울까요?\n\n연동하는 모든 PC에서 작업시간과 통계가 사라집니다. 되돌릴 수 없고, 백업을 불러와도 되살아나지 않습니다. 도감과 설정은 그대로 남습니다.\n\n기록을 남겨 두려면 먼저 백업이나 CSV로 저장하세요.",
+            "Delete all of your work records?\n\nWork time and statistics will be deleted on every PC you sync. This can't be undone, and importing a backup won't bring them back. Your collection and settings will stay.\n\nTo keep a copy, save a backup or CSV first."
         )
     } else {
         tr!(
-            "작업 기록을 모두 지울까요?\n\n이 PC의 작업시간과 통계가 모두 사라지고 되돌릴 수 없습니다. 이미 열린 동물과 설정은 그대로 남습니다.\n\n나중에 필요할 수 있으면 먼저 백업을 저장하세요.",
-            "Delete all of your work records?\n\nWork time and statistics on this PC will be deleted. This can't be undone. Friends you've unlocked and your settings will stay.\n\nIf you might need them later, save a backup first."
+            "작업 기록을 모두 지울까요?\n\n이 PC의 작업시간과 통계가 모두 사라지고 되돌릴 수 없습니다. 도감과 설정은 그대로 남습니다.\n\n나중에 필요할 수 있으면 먼저 백업을 저장하세요.",
+            "Delete all of your work records?\n\nWork time and statistics on this PC will be deleted. This can't be undone. Your collection and settings will stay.\n\nIf you might need them later, save a backup first."
         )
     };
     if !dialog::confirm(window, ask, tr!("모두 지우기", "Delete all")) {
@@ -1031,8 +1160,9 @@ fn erase(window: HWND) {
         Some(Err(e)) => dialog::alert(
             window,
             &trf!(
-                "지우지 못했습니다. 기록은 그대로입니다.\n\n{e}",
-                "Couldn't delete the records. Nothing was changed.\n\n{e}"
+                "지우지 못했습니다. 기록은 그대로입니다.\n\n{}",
+                "Couldn't delete the records. Nothing was changed.\n\n{}",
+                e
             ),
         ),
         None => {}
@@ -1045,7 +1175,7 @@ fn explore(window: HWND, target: &Path) {
     let explorer = Path::new(&env::var_os("windir").unwrap_or_default()).join("explorer.exe");
     // 따옴표가 없으면 탐색기는 쉼표에서 경로를 나눈다
     if let Err(e) = Command::new(explorer).raw_arg(format!("\"{}\"", target.display())).spawn() {
-        dialog::alert(window, &trf!("열지 못했습니다.\n\n{e}", "Couldn't open it.\n\n{e}"));
+        dialog::alert(window, &trf!("열지 못했습니다.\n\n{}", "Couldn't open it.\n\n{}", e));
     }
 }
 
@@ -1068,10 +1198,15 @@ fn command(window: HWND, id: i32, code: u32) {
         }
         (LANGUAGE, CBN_SELCHANGE | CBN_CLOSEUP) => {
             let now = with_app(|a| a.config.language);
-            if let Some(new) = picked().map(|i| LANGUAGES[i]).filter(|&l| Some(l) != now) {
-                let english = lang::english();
+            if let Some(new) = picked().and_then(|i| languages().nth(i)).filter(|&l| Some(l) != now) {
                 save(window, "language", new.id());
-                REOPENING.set(lang::english() != english);
+            }
+        }
+        // 폴더에 막 넣은 스킨도 보이게 한다
+        (SKIN, CBN_DROPDOWN) => fill_skins(window),
+        (SKIN, CBN_SELCHANGE | CBN_CLOSEUP) => {
+            if let Some(i) = picked() {
+                pick_skin(window, i);
             }
         }
         (SIZE, CBN_SELCHANGE | CBN_CLOSEUP) => {
@@ -1145,6 +1280,17 @@ fn click(window: HWND, id: i32) {
             with_app(App::home);
         }
         HOTKEY_OFF => set_hotkey(window, None),
+        FOLLOW_DARK => {
+            with_view(|v| v.skin_problem = None);
+            with_app(|a| a.follow_dark(on()));
+            skin_changed(window);
+        }
+        SKIN_FOLDER => {
+            if let Some(dir) = with_app(|a| a.skin_folder()) {
+                let _ = fs::create_dir_all(&dir);
+                explore(window, &dir);
+            }
+        }
         AUTO_UPDATE => {
             save(window, "auto_update", if on() { "on" } else { "off" });
         }
@@ -1189,10 +1335,7 @@ unsafe extern "system" fn hotkey_proc(control: HWND, msg: u32, wp: WPARAM, lp: L
         }
         // 놓는 키를 넘기면 Alt나 F10을 놓을 때 창 메뉴가 열린다
         WM_KEYUP | WM_SYSKEYUP | WM_CHAR => 0,
-        _ => {
-            let edit = transmute::<usize, WNDPROC>(GetClassLongPtrW(control, GCLP_WNDPROC));
-            CallWindowProcW(edit, control, msg, wp, lp)
-        }
+        _ => ui::control_proc(control, msg, wp, lp),
     }
 }
 
@@ -1228,19 +1371,19 @@ unsafe extern "system" fn proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
             let back = ui::default(window, msg, wp, lp);
             let id = GetDlgCtrlID(lp as HWND);
             if with_view(|v| v.red.contains(&id)) == Some(true) {
-                SetTextColor(wp as HDC, PROBLEM);
-            } else if matches!(id, HINT | HOTKEY_NOTE | RULE_NOTE) || (0..3).contains(&(id - MINUTES_NOTE)) {
-                SetTextColor(wp as HDC, ui::FAINT);
+                SetTextColor(wp as HDC, ui::native(PROBLEM));
+            } else if matches!(id, HINT | HOTKEY_NOTE | RULE_NOTE | SKIN_NOTE)
+                || (0..3).contains(&(id - MINUTES_NOTE))
+            {
+                SetTextColor(wp as HDC, ui::native(ui::FAINT));
             } else if id == HOTKEY {
                 // 키를 받는 칸이므로 다른 입력 칸처럼 하얗게 한다
-                SetBkColor(wp as HDC, ui::PAPER);
-                return GetStockObject(WHITE_BRUSH) as LRESULT;
+                return ui::brush(wp as HDC, ui::PAPER);
             }
             return back;
         }
         WM_CTLCOLORLISTBOX if GetDlgCtrlID(lp as HWND) == SIDEBAR => {
-            SetDCBrushColor(wp as HDC, SIDE_BACK);
-            return GetStockObject(DC_BRUSH) as LRESULT;
+            return ui::brush(wp as HDC, SIDE_BACK);
         }
         WM_DPICHANGED => {
             ui::default(window, msg, wp, lp);

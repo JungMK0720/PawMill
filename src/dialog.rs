@@ -6,8 +6,11 @@
  * 창은 필요할 때만 만들고 닫으면 모두 해제한다. `with_app` 안에서 부르면 안 된다.
  */
 
-use crate::ui::{self, ACCENT, BACK, INK, LINE, PAPER};
-use pawmill::{friends::FRIENDS, lang, tr};
+use crate::{
+    ui::{self, ACCENT, BACK, INK, LINE, PAPER},
+    with_app,
+};
+use pawmill::{friends::FRIENDS, lang, skin, tr, workout::Workout};
 use std::{cell::Cell, mem::zeroed, ptr::null_mut};
 use windows_sys::{
     w,
@@ -30,6 +33,8 @@ const WIDTH: i32 = 480;
 const MARGIN: i32 = 24;
 /// 강아지가 놓이는 너비와 높이
 const PICTURE: i32 = 136;
+/// 그림의 한 변. 칸보다 조금 커도 되어 104픽셀 그림까지 150% 배율에서 두 배로 보인다.
+const PICTURE_MAX: i32 = 139;
 const TEXT_X: i32 = MARGIN + PICTURE + 20;
 const TEXT_W: i32 = WIDTH - MARGIN - TEXT_X;
 const HEAD_SIZE: i32 = 16;
@@ -38,7 +43,7 @@ const BUTTON_H: i32 = 32;
 
 struct Dialog {
     owner: HWND,
-    /// 앉은 강아지와 그 너비
+    /// 스킨의 그림이나 앉은 강아지와 그 너비
     dog: (Vec<u32>, usize),
     /// 글과 그림이 놓이는 높이
     height: i32,
@@ -100,8 +105,10 @@ fn show(owner: HWND, text: &str, buttons: &[(i32, &str)], main: i32) -> bool {
         for (id, name, area) in places.into_iter().rev() {
             ui::child(window, "BUTTON", name, WS_TABSTOP | BS_OWNERDRAW as u32, id, area);
         }
-        let dog = FRIENDS[0].sheet().map(|s| s.sitting()).unwrap_or_default();
-        let dialog = Dialog { owner, dog, height, main, yes: Cell::new(false) };
+        let picture = with_app(|a| a.skin_picture()).flatten();
+        let picture = picture.map(|p| skin::shrink(p, ui::px(window, PICTURE_MAX) as usize));
+        let dog = || FRIENDS[0].sheet(Workout::default()).map(|s| s.sitting()).unwrap_or_default();
+        let dialog = Dialog { owner, dog: picture.unwrap_or_else(dog), height, main, yes: Cell::new(false) };
         SetPropW(window, w!("dialog"), &dialog as *const Dialog as HANDLE);
         if !owner.is_null() {
             EnableWindow(owner, 0);
@@ -147,7 +154,8 @@ unsafe extern "system" fn proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
             let Some(d) = state(window) else { return };
             let (pixels, width) = &d.dog;
             if *width > 0 {
-                let zoom = (ui::px(window, 96) + 48) / 96;
+                let side = (*width).max(pixels.len() / width) as i32;
+                let zoom = ((ui::px(window, 96) + 48) / 96).min(ui::px(window, PICTURE_MAX) / side).max(1);
                 let units = |n: usize| n as i32 * zoom * 96 / ui::px(window, 96);
                 let x = MARGIN + (PICTURE - units(*width)) / 2;
                 let y = MARGIN + (d.height - units(pixels.len() / width)) / 2;

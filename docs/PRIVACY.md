@@ -2,7 +2,7 @@
 
 [English](#privacy-policy)
 
-마지막 수정: 2026-12-24
+마지막 수정: 2026-12-25
 
 총총(PawMill)은 개발자에게 아무 정보도 보내지 않습니다.
 계정, 서버, 광고, 사용 통계 수집이 없으며, 기록은 사용자 PC에 저장합니다.
@@ -15,7 +15,8 @@
 | --- | --- |
 | 작업 구간의 시작과 끝 시각, 종류(일반, 읽기, 회의) | `records.txt`, `live.txt` |
 | 직접 지운 구간 | `erased.txt` |
-| 창 위치와 크기, 고른 동물, 열린 동물 수 | `state.txt` |
+| 창 위치와 크기, 고른 동물·운동·스킨, Windows가 어두운 모드일 때 밤 스킨을 쓸지, 가장 길었던 누적 작업시간(기록을 지워도 열린 것이 다시 잠기지 않게), 이미 열렸다고 알린 동물·운동·스킨 이름 | `state.txt` |
+| 직접 넣은 스킨(색을 적은 글 파일과 그림) | `skins` 폴더 |
 | 설정과 직접 추가한 앱 분류 규칙 | `config.txt` |
 | 여러 PC를 연동할 때 PC를 구별하는 무작위 번호 | `pc.txt` |
 | 연동한 다른 PC의 기록 사본 | `peers` 폴더 |
@@ -61,7 +62,7 @@ GitHub에서 받은 앱은 하루 한 번 새 버전이 있는지 GitHub에 확�
 
 [한국어](#개인정보-처리방침)
 
-Last updated: December 24, 2026
+Last updated: December 25, 2026
 
 PawMill sends nothing to the developer.
 There are no accounts, servers, ads, or analytics, and your records are saved on your PC.
@@ -74,7 +75,8 @@ PawMill saves its files in `%LOCALAPPDATA%\PawMill`. If you create a `data` fold
 | --- | --- |
 | Start and end times and type of each work session (regular, reading, or meeting) | `records.txt`, `live.txt` |
 | Time ranges you erased | `erased.txt` |
-| Window position and size, chosen animal, and number of unlocked animals | `state.txt` |
+| Window position and size; chosen animal, workout, and skin; whether to use the night skin in Windows dark mode; longest total work time (so unlocked items stay unlocked if records are deleted); names of animals, workouts, and skins whose unlocks you were already notified about | `state.txt` |
+| Custom skins you added (text files with colors, and images) | `skins` folder |
 | Settings and app classification rules you added | `config.txt` |
 | Random number used to identify each PC when syncing | `pc.txt` |
 | Copies of records from other synced PCs | `peers` folder |

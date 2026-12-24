@@ -14,6 +14,7 @@ mod crypto;
 mod dex;
 mod dialog;
 mod http;
+mod look;
 mod pick;
 mod settings;
 mod stats;
@@ -24,22 +25,25 @@ mod update;
 
 use pawmill::{
     day,
-    friends::{self, FRIENDS},
+    friends::FRIENDS,
     hotkey::Hotkey,
     lang,
+    prize::Prize,
     records::{self, History, Rules, Store},
-    render::{self, Scene, Sheet},
+    render::{self, Paint, Scene, Sheet},
     rules::{default_config, Class, Config},
     shape::{self, Drag, Shape},
+    skin,
     state::State,
     sync, tr,
     tracker::{Mood, Tracker},
     trf,
+    workout::Workout,
 };
 use std::{
     cell::{Cell, RefCell},
     fs, io,
-    mem::{size_of, take, zeroed},
+    mem::{replace, size_of, take, zeroed},
     path::{Path, PathBuf},
     ptr::{null, null_mut},
     time::{Duration, SystemTime},
@@ -59,8 +63,10 @@ const QUIT: usize = 3;
 const SYNC_EVERY: u32 = 300;
 /// 두 번째로 실행된 앱이 먼저 실행된 앱에 보내는 신호
 const WM_SHOW_AGAIN: u32 = WM_APP + 1;
-/// 화면 언어가 바뀌었다는 신호. `tray::WM_TRAY` 다음 번호다.
+/// 화면 언어나 스킨이 바뀌었다는 신호. `tray::WM_TRAY` 다음 번호다.
 const WM_LANGUAGE: u32 = WM_APP + 3;
+/// 스킨을 다시 확인하라는 신호
+const WM_SKIN: u32 = WM_APP + 4;
 /// 해금 말풍선을 보여주는 시간(틱)
 const GREETING: u32 = 15;
 /// 핫키를 등록하지 못했다는 말풍선을 보여주는 시간(틱)
@@ -107,7 +113,6 @@ impl Surface {
             }
             let old = SelectObject(dc, bitmap);
             SetBkMode(dc, TRANSPARENT as i32);
-            SetTextColor(dc, 0x0030_243A);
             let (bits, width, height) = (bits as *mut u32, width as usize, height as usize);
             Some(Surface {
                 dc,
@@ -126,21 +131,28 @@ impl Surface {
         unsafe { std::slice::from_raw_parts_mut(self.bits, self.width * self.height) }
     }
 
+    /// 글꼴을 버린다. 다음에 글자를 쓸 때 그때의 언어에 맞춰 다시 만든다.
+    fn drop_font(&mut self) {
+        unsafe { DeleteObject(self.font) };
+        self.font = null_mut();
+    }
+
     /*
      * Fixed: 24DEC2026
-     * Purpose: 정수배가 아닌 크기에서도 말풍선 안쪽만 불투명하게 만듦
-     * Expected Effect: Text stays readable and the bubble outline stays clean at every size
+     * Purpose: 정수배가 아닌 크기에서도 말풍선 안쪽만 불투명하게 만들고, 화면 언어에 맞는 글꼴과 스킨에 맞는 글자색을 씀
+     * Expected Effect: Text stays readable in every language and the bubble outline stays clean at every size
      */
     /// 말풍선 글자. GDI는 알파를 지우므로 쓴 뒤에 다시 불투명하게 만든다.
-    fn text(&mut self, text: &str) {
+    fn text(&mut self, text: &str, ink: u32) {
         let at = |n: usize| n * self.size / 100;
         let (x0, y0, x1, y1) = render::BUBBLE;
         unsafe {
             if self.font.is_null() {
-                let (height, face) = (-(at(11) as i32), wide("맑은 고딕"));
+                let (height, face) = (-(at(11) as i32), wide(lang::now().font()));
                 let (weight, quality) = (FW_NORMAL as i32, ANTIALIASED_QUALITY as u32);
                 self.font = CreateFontW(height, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, quality, 0, face.as_ptr());
             }
+            SetTextColor(self.dc, ink.swap_bytes() >> 8);
             let old = SelectObject(self.dc, self.font);
             for (i, line) in text.lines().enumerate() {
                 let mut r = RECT {
@@ -188,9 +200,12 @@ struct App {
     foreground: Foreground,
     /// 돌려줄 메모리가 있는지. 앱을 시작했거나 이 앱의 창이나 메뉴를 쓴 뒤에 참이다.
     used: bool,
-    /// 지금 달리는 동물(`state.friend()`)의 그림
+    /// 지금 보이는 동물의 그림과 하고 있는 운동
     sheet: Sheet,
+    workout: Workout,
     surface: Surface,
+    /// 지금 스킨의 운동 기구 색
+    paint: Paint,
     shown: Option<(Scene, String)>,
     step: usize,
     ticks: u32,
@@ -200,8 +215,8 @@ struct App {
     total: i64,
     locked: bool,
     paused: bool,
-    /// 제작자가 자기 그림을 확인하는 중인지. 시간을 재지 않고 네 동작을 차례로 보여준다.
-    preview: bool,
+    /// 제작자가 확인하고 있는 그림 파일의 내용. 시간을 재지 않고 동작을 차례로 보여준다.
+    preview: Option<Vec<u8>>,
     /// 잠시 보여줄 말풍선과 사라질 시각(틱)
     notice: Option<(String, u32)>,
     tray_tip: String,
@@ -258,9 +273,7 @@ impl App {
             self.store.sync(false, now);
         }
         self.mood = self.tracker.mood(now, &self.config.limits);
-        if self.preview {
-            self.mood = [Mood::Run, Mood::Walk, Mood::Sit, Mood::Sleep][self.ticks as usize / 4 % 4];
-        }
+        self.next_preview();
         self.count(now);
         update::tick(self.ticks, self.config.auto_update);
         // 걷는 동안의 시간은 되돌려질 수 있으므로 확정된 뒤에 연다
@@ -284,7 +297,12 @@ impl App {
         }
     }
 
-    /// 말풍선을 시간이 되면 지우고, 새로 열린 동물이 있으면 하나씩 알린다.
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: 동물뿐 아니라 새로 열린 운동도 알림
+     * Expected Effect: Users hear about every unlock, one at a time and in order
+     */
+    /// 말풍선을 시간이 되면 지우고, 새로 열린 것이 있으면 하나씩 알린다.
     fn update_notice(&mut self) {
         let visible = self.visible();
         if let Some((_, until)) = &mut self.notice {
@@ -298,25 +316,62 @@ impl App {
         }
         // 쉬는 동안은 보는 사람이 없을 수 있으므로 달릴 때 알린다
         if visible && self.mood == Mood::Run {
-            if let Some(friend) = self.state.greet() {
-                self.notice = Some((friend.greeting(), self.ticks + GREETING));
+            if let Some(prize) = self.state.greet() {
+                self.notice = Some((prize.greeting(), self.ticks + GREETING));
+                dex::show_next(prize);
                 self.save_state();
             }
         }
     }
 
-    /// 달리는 동물을 바꾼다. 잠긴 동물은 고를 수 없다.
-    fn choose(&mut self, i: usize) {
-        let friend = &FRIENDS[i];
-        if i >= self.state.open_friends || friend.id == self.state.friend().id {
+    /// 미리보기에서 4초마다 다음 동작으로 넘어간다.
+    fn next_preview(&mut self) {
+        let Some(png) = &self.preview else { return };
+        let turn = self.ticks as usize / 4;
+        self.mood = [Mood::Run, Mood::Walk, Mood::Sit, Mood::Sleep][turn % 4];
+        // 운동 그림이면 운동도 차례로 바꾼다
+        if self.workout != Workout::Treadmill {
+            let workout = Workout::ALL[1 + turn / 4 % 5];
+            if workout != self.workout {
+                if let Ok(sheet) = FRIENDS[0].try_on(png, workout) {
+                    (self.sheet, self.workout) = (sheet, workout);
+                }
+            }
+        }
+    }
+
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: 동물뿐 아니라 운동과 스킨도 도감에서 고르게 함
+     * Expected Effect: Every kind of unlock is picked and saved the same way
+     */
+    /// 도감에서 고른 것으로 바꾼다. 잠긴 것은 고를 수 없다.
+    fn choose(&mut self, prize: Prize) {
+        if !self.state.opened(prize) {
             return;
         }
-        let Ok(sheet) = friend.sheet() else { return };
-        self.sheet = sheet;
-        self.state.character = Some(friend.id.into());
+        let chosen = match prize {
+            Prize::Friend(_) => &mut self.state.character,
+            Prize::Workout(_) => &mut self.state.workout,
+            Prize::Skin(s) => {
+                self.choose_skin(s.id);
+                return;
+            }
+        };
+        *chosen = Some(prize.id().into());
         self.save_state();
-        self.shown = None;
+        self.dress();
         self.tray_icon();
+    }
+
+    /// 고른 스킨을 입히고, 고른 동물과 운동의 그림을 읽는다. 그 운동을 하는 그림이 없는 동물은 러닝머신에서 달린다.
+    fn dress(&mut self) {
+        self.apply_skin();
+        let (friend, workout) = (self.state.friend(), self.state.workout());
+        let workout = if friend.can(workout) { workout } else { Workout::Treadmill };
+        let Ok(sheet) = friend.sheet(workout) else { return };
+        (self.sheet, self.workout) = (sheet, workout);
+        self.shown = None;
         self.draw();
     }
 
@@ -333,7 +388,7 @@ impl App {
 
     /*
      * Fixed: 24DEC2026
-     * Purpose: 저장소를 새로 열지 않고 바뀐 기준만 넘기고, 화면 언어와 핫키도 바로 바꿈
+     * Purpose: 저장소를 새로 열지 않고 바뀐 기준만 넘기고, 화면 언어와 핫키, 모두 열기도 바로 바꿈
      * Expected Effect: Changing settings can no longer lose the session in progress, and no restart is needed
      */
     /// 설정 파일이 바뀌었으면 다시 읽고, 바뀐 기준으로 지난 기록을 다시 계산한다.
@@ -351,10 +406,19 @@ impl App {
         if !self.set_hotkey(self.config.hotkey) && self.config.hotkey != hotkey {
             self.hotkey_notice();
         }
-        if lang::set(self.config.language.is_english(system::korean())) {
-            // 열려 있는 창은 `with_app` 바깥에서 다시 연다
-            unsafe { PostMessageW(self.window, WM_LANGUAGE, 0, 0) };
+        if replace(&mut self.state.all, self.config.unlock_all) != self.config.unlock_all {
+            self.dress();
+            self.tray_icon();
         }
+        if lang::set(self.config.language.resolve(system::language())) {
+            self.surface.drop_font();
+            self.reopen_windows();
+        }
+    }
+
+    /// 열려 있는 창은 `with_app` 바깥에서 다시 연다.
+    fn reopen_windows(&self) {
+        unsafe { PostMessageW(self.window, WM_LANGUAGE, 0, 0) };
     }
 
     /// 설정 파일을 고치고 바로 반영한다. 밖에서 고친 내용을 덮어쓰지 않도록 늘 새로 읽어서 고친다.
@@ -449,12 +513,19 @@ impl App {
         (0..w).contains(&x) && (top..h).contains(&y)
     }
 
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: 다음에 열릴 것을 동물과 운동 가운데서 함께 고름
+     * Expected Effect: The bubble always shows the closest unlock
+     */
     fn summary(&self) -> String {
-        let next = match friends::next(self.state.open_friends, self.total) {
-            Some((name, left)) => trf!("{name}까지 {}", "{name} in {}", day::hm(left + 59)),
-            None => tr!("모두 열었어요!", "All friends unlocked!").into(),
+        let next = match self.state.next() {
+            Some(p) => {
+                trf!("{}까지 {}", "{} in {}", p.name(), day::hm(p.seconds() - self.total + 59))
+            }
+            None => tr!("모두 열었어요!", "Everything unlocked!").into(),
         };
-        trf!("이번 주 {}\n{next}", "This week {}\n{next}", day::hm(self.week))
+        trf!("이번 주 {}\n{}", "This week {}\n{}", day::hm(self.week), next)
     }
 
     /*
@@ -465,7 +536,7 @@ impl App {
     fn draw(&mut self) {
         let hovered = self.hovered();
         let bubble = hovered || self.movable || self.notice.is_some();
-        let scene = Scene::new(self.mood, self.step, day::hm(self.today), bubble);
+        let scene = Scene::new(self.workout, self.mood, self.step, day::hm(self.today), bubble);
         let scene = Scene { edit: self.movable, ..scene };
         let text = match &self.notice {
             _ if self.editing.is_some() => tr!(
@@ -484,9 +555,9 @@ impl App {
             return;
         }
         let size = (self.surface.width, self.surface.height);
-        render::draw(&self.sheet, &scene, size, self.surface.pixels());
+        render::draw(&self.sheet, &scene, &self.paint, size, self.surface.pixels());
         if bubble {
-            self.surface.text(&text);
+            self.surface.text(&text, skin::ink_on(self.paint.bubble));
         }
         let blend = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
@@ -713,7 +784,7 @@ fn keep_from(now: i64, config: &Config) -> i64 {
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 제목 표시줄처럼 끌게 하던 방식을 버리고 마우스를 직접 처리하고, 바꾸기를 마치면 설정 창으로 돌아감
+ * Purpose: 제목 표시줄처럼 끌게 하던 방식을 버리고 마우스를 직접 처리하고, 바꾸기를 마치면 설정 창으로 돌아감. Windows의 어두운 모드와 고대비 모드를 따라감
  * Expected Effect: Dragging a corner resizes the window, dragging elsewhere moves it, and keyboard users return to where they were
  */
 unsafe extern "system" fn window_proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -829,13 +900,19 @@ unsafe extern "system" fn window_proc(window: HWND, msg: u32, wp: WPARAM, lp: LP
             }
         }
         WM_LANGUAGE => {
-            let windows: [(&str, fn()); 3] =
-                [(dex::CLASS, dex::open), (stats::CLASS, stats::open), (settings::CLASS, settings::open)];
-            for (class, open) in windows {
-                if ui::close(class) {
-                    open();
-                }
-            }
+            // 다른 창을 여닫는 동안에도 초점이 옮겨 간다
+            settings::keep_focus();
+            // 뒤에 여는 창이 앞에 놓인다. 바꾸는 곳인 설정 창이 가려지지 않게 한다.
+            ui::reopen(dex::CLASS, dex::open);
+            ui::reopen(stats::CLASS, stats::open);
+            ui::reopen(settings::CLASS, settings::open);
+        }
+        // 어두운 모드나 고대비 모드가 바뀌었을 수 있다. 다른 일을 하는 도중에도 오므로 끝난 뒤에 본다.
+        WM_SETTINGCHANGE | WM_SYSCOLORCHANGE => {
+            PostMessageW(window, WM_SKIN, 0, 0);
+        }
+        WM_SKIN => {
+            with_app(App::apply_skin);
         }
         // 탐색기가 다시 시작되면 아이콘을 다시 만들어야 한다
         _ if msg != 0 && msg == TASKBAR_CREATED.get() => {
@@ -928,7 +1005,7 @@ fn main() {
     }
 
     // 설정을 읽기 전에는 Windows 표시 언어를 따른다
-    lang::set(!system::korean());
+    lang::set(system::language());
     let dir = options.data.unwrap_or_else(|| match preview {
         Some(_) => std::env::temp_dir().join("PawMill-preview"),
         None => data_dir(),
@@ -939,9 +1016,10 @@ fn main() {
     let config_path = dir.join("config.txt");
     if let Err(e) = fs::create_dir_all(&dir) {
         fail(&trf!(
-            "기록 폴더를 만들 수 없습니다.\n{}\n{e}",
-            "Could not create the data folder.\n{}\n{e}",
-            dir.display()
+            "기록 폴더를 만들 수 없습니다.\n{}\n{}",
+            "Could not create the data folder.\n{}\n{}",
+            dir.display(),
+            e
         ));
     }
     let first_run = !config_path.exists();
@@ -949,29 +1027,42 @@ fn main() {
         let _ = fs::write(&config_path, default_config());
     }
     let config = fs::read_to_string(&config_path).map_or_else(|_| Config::default(), |t| Config::parse(&t));
-    lang::set(config.language.is_english(system::korean()));
+    lang::set(config.language.resolve(system::language()));
     let config_time = fs::metadata(&config_path).and_then(|m| m.modified()).ok();
     let now = system::now();
     let week = keep_from(now, &config);
     let mut store = Store::open(&dir, rules(&config), week, now).unwrap_or_else(|e| {
         fail(&trf!(
-            "기록을 읽을 수 없습니다.\n{}\n{e}",
-            "Could not read your records.\n{}\n{e}",
-            dir.display()
+            "기록을 읽을 수 없습니다.\n{}\n{}",
+            "Could not read your records.\n{}\n{}",
+            dir.display(),
+            e
         ))
     });
     let state = fs::read(dir.join("state.txt")).unwrap_or_default();
     let mut state = State::parse(&String::from_utf8_lossy(&state));
     let unlocked = state.unlock(store.count(&[], week, week, now).2);
+    state.all = config.unlock_all;
     let friend = state.friend();
     state.character = Some(friend.id.into());
-    let sheet = match preview {
-        Some(path) => fs::read(path).map_err(|e| e.to_string()).and_then(|png| Sheet::from_png(&png)),
-        None => friend.sheet(),
-    };
-    let sheet = sheet.unwrap_or_else(|e| {
-        fail(&trf!("캐릭터 그림을 읽을 수 없습니다.\n{e}", "Could not read the character image.\n{e}"))
+    let mut workout = state.workout();
+    if !friend.can(workout) {
+        workout = Workout::Treadmill;
+    }
+    let preview = preview.map(|path| fs::read(path).map_err(|e| e.to_string())).transpose();
+    let sheet = preview.as_ref().map_err(|e| e.clone()).and_then(|png| match png {
+        // 운동 그림이 아니면 기본 그림으로 읽고, 그것도 아니면 규격을 알려 준다
+        Some(png) => {
+            let (first, base) = (Workout::ALL[1], Sheet::from_png(png));
+            workout = if base.is_err() { first } else { Workout::Treadmill };
+            base.or_else(|e| FRIENDS[0].try_on(png, first).map_err(|_| e))
+        }
+        None => friend.sheet(workout),
     });
+    let sheet = sheet.unwrap_or_else(|e| {
+        fail(&trf!("캐릭터 그림을 읽을 수 없습니다.\n{}", "Could not read the character image.\n{}", e))
+    });
+    let preview = preview.ok().flatten();
 
     unsafe {
         let instance = GetModuleHandleW(null());
@@ -1016,7 +1107,9 @@ fn main() {
             foreground: Foreground::default(),
             used: false,
             sheet,
+            workout,
             surface,
+            paint: Paint::default(),
             shown: None,
             step: 0,
             ticks: 0,
@@ -1026,7 +1119,7 @@ fn main() {
             total: 0,
             locked: false,
             paused: preview.is_some(),
-            preview: preview.is_some(),
+            preview,
             notice: None,
             tray_tip: String::new(),
             hidden: false,
@@ -1041,6 +1134,7 @@ fn main() {
         if unlocked {
             app.save_state();
         }
+        app.apply_skin();
         app.place();
         app.tray_icon();
         app.tick();
@@ -1054,7 +1148,7 @@ fn main() {
         }
         with_app(|a| {
             // 미리보기는 켜져 있는 총총의 핫키와 겹친다
-            if !a.preview && !a.set_hotkey(a.config.hotkey) {
+            if a.preview.is_none() && !a.set_hotkey(a.config.hotkey) {
                 a.hotkey_notice();
             }
         });

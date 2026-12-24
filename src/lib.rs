@@ -8,13 +8,17 @@
 
 pub mod day;
 pub mod friends;
+pub mod gear;
 pub mod hotkey;
 pub mod lang;
+pub mod prize;
 pub mod records;
 pub mod release;
 pub mod render;
 pub mod rules;
 pub mod shape;
+pub mod skin;
 pub mod state;
 pub mod sync;
 pub mod tracker;
+pub mod workout;

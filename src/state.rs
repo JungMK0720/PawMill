@@ -7,29 +7,46 @@
  */
 
 use crate::{
-    friends::{self, Friend, FRIENDS},
+    friends::{Friend, FRIENDS},
+    prize::Prize,
     shape,
+    skin::{Builtin, SKINS},
+    workout::Workout,
 };
+use std::mem::replace;
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 배율 대신 퍼센트 크기를 저장하고, 지금까지 열린 동물 수를 따로 기억
- * Expected Effect: Unlocked friends stay unlocked even after records are erased
+ * Purpose: 배율 대신 퍼센트 크기를 저장하고, 열린 동물 수 대신 가장 길었던 누적 시간을 기억해 동물과 운동을 함께 엶. 고른 스킨과 어두운 모드를 따라갈지도 기억함
+ * Expected Effect: Anything unlocked stays unlocked even after records are erased, and new kinds of unlocks need no new counters
  */
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
     pub position: Option<(i32, i32)>,
     /// 창 크기(퍼센트)
     pub size: Option<i32>,
-    /// 지금 달리는 동물의 이름표 (`dog`, `rabbit` 등)
+    /// 지금 운동하는 동물의 이름표 (`dog`, `rabbit` 등)
     pub character: Option<String>,
-    /// 지금까지 열린 동물 수. 기록이 줄어도 줄지 않는다.
-    pub open_friends: usize,
-    /// 그중 해금 알림을 이미 보여준 수
-    pub seen_friends: usize,
+    /// 지금 하는 운동의 이름표 (`treadmill`, `hike` 등)
+    pub workout: Option<String>,
+    /// 고른 스킨의 이름표 (`paper`, `night` 등)
+    pub skin: Option<String>,
+    /// Windows가 어두운 모드여도 밤 스킨으로 바꾸지 않을지
+    pub ignore_dark: bool,
+    /// 가장 길었던 누적 작업시간(초). 기록이 줄어도 줄지 않는다.
+    best: i64,
+    /// 열렸다고 이미 알린 것의 이름표
+    seen: Vec<String>,
+    /// 잠긴 것까지 모두 고를 수 있는지. 설정의 `unlock_all`이고 여기에는 저장하지 않는다.
+    pub all: bool,
 }
 
 impl State {
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: 1.0.0이 적어 둔 동물 수를 새 방식으로 옮김
+     * Expected Effect: Updating from 1.0.0 keeps every friend and never announces the same friend twice
+     */
     pub fn parse(text: &str) -> State {
         let count = |value: &str| value.parse().unwrap_or(0).min(FRIENDS.len());
         let mut s = State::default();
@@ -42,11 +59,21 @@ impl State {
                 }
                 "size" => s.size = value.parse().ok().map(shape::snap),
                 "character" => s.character = Some(value.to_string()),
-                "open_friends" => s.open_friends = count(value),
-                "seen_friends" => s.seen_friends = count(value),
+                "workout" => s.workout = Some(value.to_string()),
+                "skin" => s.skin = Some(value.to_string()),
+                "follow_dark" => s.ignore_dark = value == "off",
+                "best_seconds" => s.best = s.best.max(value.parse().unwrap_or(0)),
+                "seen" => s.seen.extend(value.split_whitespace().map(String::from)),
+                "open_friends" => {
+                    let open = FRIENDS[..count(value)].iter().map(|f| f.hours * 3600);
+                    s.best = open.fold(s.best, i64::max);
+                }
+                "seen_friends" => s.seen.extend(FRIENDS[..count(value)].iter().map(|f| f.id.into())),
                 _ => {}
             }
         }
+        s.seen.sort_unstable();
+        s.seen.dedup();
         s
     }
 
@@ -58,34 +85,68 @@ impl State {
         if let Some(n) = self.size {
             t += &format!("size = {n}\n");
         }
-        if let Some(c) = &self.character {
-            t += &format!("character = {c}\n");
+        let chosen = [("character", &self.character), ("workout", &self.workout), ("skin", &self.skin)];
+        for (key, id) in chosen {
+            if let Some(id) = id {
+                t += &format!("{key} = {id}\n");
+            }
         }
-        t + &format!("open_friends = {}\nseen_friends = {}\n", self.open_friends, self.seen_friends)
+        if self.ignore_dark {
+            t += "follow_dark = off\n";
+        }
+        t += &format!("best_seconds = {}\nseen = {}\n", self.best, self.seen.join(" "));
+        // 업데이트를 되돌리면 1.0.0이 읽는다
+        let open = FRIENDS.iter().take_while(|f| self.reached(Prize::Friend(f))).count();
+        let seen = FRIENDS.iter().take_while(|f| f.hours == 0 || self.seen.iter().any(|s| s == f.id)).count();
+        t + &format!("open_friends = {open}\nseen_friends = {}\n", seen.min(open))
     }
 
-    /// 누적 시간에 맞춰 동물을 연다. 한 번 연 동물은 다시 잠그지 않는다. 새로 열렸으면 참.
+    /// 누적 시간에 맞춰 연다. 한 번 연 것은 다시 잠그지 않는다. 새로 열린 것이 있으면 참.
     pub fn unlock(&mut self, total: i64) -> bool {
-        let before = self.open_friends;
-        self.open_friends = before.max(friends::opened(total));
-        // 열리지 않은 동물을 알렸을 수는 없다
-        self.seen_friends = self.seen_friends.min(self.open_friends);
-        self.open_friends > before
+        let best = self.best.max(total);
+        Prize::first(replace(&mut self.best, best), best).is_some()
     }
 
-    /// 지금 달리는 동물. 모르는 이름이거나 아직 잠겨 있으면 강아지다.
+    /// 고를 수 있는지
+    pub fn opened(&self, prize: Prize) -> bool {
+        self.all || self.reached(prize)
+    }
+
+    /// 작업시간을 채워서 열었는지
+    fn reached(&self, prize: Prize) -> bool {
+        prize.seconds() <= self.best
+    }
+
+    /// 다음에 열리는 것
+    pub fn next(&self) -> Option<Prize> {
+        Prize::first(self.best, i64::MAX)
+    }
+
+    /// 지금 운동하는 동물. 모르는 이름이거나 아직 잠겨 있으면 강아지다.
     pub fn friend(&self) -> &'static Friend {
-        let mut open = FRIENDS.iter().take(self.open_friends);
-        open.find(|f| Some(f.id) == self.character.as_deref()).unwrap_or(&FRIENDS[0])
+        let chosen = FRIENDS.iter().find(|f| Some(f.id) == self.character.as_deref());
+        chosen.filter(|f| self.opened(Prize::Friend(f))).unwrap_or(&FRIENDS[0])
     }
 
-    /// 열렸지만 아직 알리지 않은 동물을 하나 꺼내고 알린 것으로 적는다.
-    pub fn greet(&mut self) -> Option<&'static Friend> {
-        // 강아지는 처음부터 있으므로 알리지 않는다
-        let seen = self.seen_friends.max(1);
-        let friend = FRIENDS.iter().take(self.open_friends).nth(seen)?;
-        self.seen_friends = seen + 1;
-        Some(friend)
+    /// 지금 하는 운동. 모르는 이름이거나 아직 잠겨 있으면 러닝머신이다.
+    pub fn workout(&self) -> Workout {
+        let chosen = self.workout.as_deref().and_then(Workout::find);
+        chosen.filter(|&w| self.opened(Prize::Workout(w))).unwrap_or_default()
+    }
+
+    /// 지금 쓰는 내장 스킨. 모르는 이름이거나 아직 잠겨 있으면 기본 스킨이다.
+    pub fn skin(&self) -> &'static Builtin {
+        let chosen = self.skin.as_deref().and_then(Builtin::find);
+        chosen.filter(|s| self.opened(Prize::Skin(s))).unwrap_or(&SKINS[0])
+    }
+
+    /// 열렸지만 아직 알리지 않은 것을 먼저 열린 순서로 하나 꺼내고, 알린 것으로 적는다.
+    pub fn greet(&mut self) -> Option<Prize> {
+        // 처음부터 있는 것은 알리지 않는다
+        let new = Prize::all().filter(|p| p.seconds() > 0 && self.reached(*p));
+        let prize = new.filter(|p| !self.seen.iter().any(|s| s == p.id())).min_by_key(|p| p.seconds())?;
+        self.seen.push(prize.id().into());
+        Some(prize)
     }
 }
 
@@ -105,82 +166,140 @@ mod tests {
             position: Some((-1200, 40)),
             size: Some(225),
             character: Some("rabbit".into()),
-            open_friends: 4,
-            seen_friends: 3,
+            workout: Some("hike".into()),
+            skin: Some("night".into()),
+            ignore_dark: true,
+            best: 31 * H + 5,
+            seen: vec!["hike".into(), "rabbit".into()],
+            all: false,
         };
-        assert_eq!(restart(&s), s);
-        assert_eq!(State::parse("position = a b\nsize = 큼\n???"), State::default());
+        assert_eq!(restart(&s).best, s.best);
+        assert_eq!((restart(&s).friend().id, restart(&s).workout()), ("rabbit", Workout::Hike));
+        assert_eq!(restart(&s).skin().id, "night");
+        assert_eq!(restart(&restart(&s)), restart(&s));
+        let empty = State::parse("position = a b\nsize = 큼\n???");
+        assert_eq!(empty, State::default());
         // 범위를 벗어난 크기는 가까운 값으로 바꾼다
         assert_eq!(State::parse("size = 9000").size, Some(shape::MAX));
     }
 
     #[test]
-    fn friends_never_lock_again() {
-        let mut s = State { character: Some("pig".into()), ..State::default() };
+    fn nothing_locks_again() {
+        let mut s = State { character: Some("pig".into()), workout: Some("bike".into()), ..State::default() };
         assert!(s.unlock(30 * H));
-        assert_eq!((s.open_friends, s.friend().id), (3, "pig"));
+        assert_eq!((s.friend().id, s.workout()), ("pig", Workout::Bike));
         // 기록을 일부 지웠다가 모두 지우고, 앱도 다시 켠다
         assert!(!s.unlock(29 * H));
         let mut s = restart(&s);
         assert!(!s.unlock(0));
-        assert_eq!((s.open_friends, s.friend().id), (3, "pig"));
-        assert_eq!(friends::next(s.open_friends, 0), Some(("닭", 100 * H)));
-        // 다시 쌓아도 이미 열린 동물 때문에 바뀌는 것은 없다
+        assert_eq!((s.friend().id, s.workout()), ("pig", Workout::Bike));
+        assert_eq!(s.next().map(Prize::id), Some("blossom"));
+        // 다시 쌓아도 이미 열린 것 때문에 바뀌는 것은 없다
         assert!(!s.unlock(30 * H));
         assert!(s.unlock(100 * H));
+        assert_eq!(s.next().map(Prize::id), Some("pullup"));
     }
 
     #[test]
     fn postponed_greetings_survive_restart_and_lost_time() {
         let mut s = State::default();
         s.unlock(30 * H);
-        // 알리기 전에 꺼졌고 그사이 기록도 지워졌다
-        let mut s = restart(&s);
-        s.unlock(0);
-        assert_eq!(s.greet().map(|f| f.id), Some("rabbit"));
-        let mut s = restart(&s);
-        s.unlock(0);
-        assert_eq!(s.greet().map(|f| f.id), Some("pig"));
+        for id in ["hike", "rabbit", "bike", "pig"] {
+            // 알리기 전에 꺼졌고 그사이 기록도 지워졌다
+            s = restart(&s);
+            s.unlock(0);
+            assert_eq!(s.greet().map(Prize::id), Some(id));
+        }
         assert!(s.greet().is_none());
         assert!(restart(&s).greet().is_none());
     }
 
     #[test]
-    fn the_dog_is_not_announced() {
+    fn what_was_there_from_the_start_is_not_announced() {
         let mut s = State::default();
-        s.unlock(0);
-        assert_eq!((s.open_friends, s.friend().id), (1, "dog"));
+        assert!(!s.unlock(0));
+        assert_eq!((s.friend().id, s.workout()), ("dog", Workout::Treadmill));
         assert!(s.greet().is_none());
     }
 
     #[test]
-    fn locked_or_unknown_friend_becomes_the_dog() {
-        let friend = |id: &str, total| {
-            let mut s = State { character: Some(id.into()), ..State::default() };
+    fn locked_or_unknown_choices_fall_back() {
+        let chosen = |friend: &str, workout: &str, total| {
+            let mut s = State::parse(&format!("character = {friend}\nworkout = {workout}"));
             s.unlock(total);
-            s.friend().id
+            (s.friend().id, s.workout())
         };
-        assert_eq!(friend("rabbit", 10 * H), "rabbit");
-        assert_eq!(friend("rabbit", 10 * H - 1), "dog");
-        assert_eq!(friend("dragon", 999 * H), "dog");
+        assert_eq!(chosen("rabbit", "hike", 10 * H), ("rabbit", Workout::Hike));
+        assert_eq!(chosen("rabbit", "hike", 5 * H - 1), ("dog", Workout::Treadmill));
+        assert_eq!(chosen("unicorn", "swim", 9999 * H), ("dog", Workout::Treadmill));
     }
 
     #[test]
-    fn strange_counts_are_harmless() {
-        for bad in ["99", "99999999999999999999999", "-3", "셋", "", "2.5"] {
-            let mut s = State::parse(&format!("open_friends = {bad}\nseen_friends = {bad}\ncharacter = cow"));
-            s.unlock(10 * H);
-            assert!((2..=FRIENDS.len()).contains(&s.open_friends), "{bad}");
-            assert!(s.seen_friends <= s.open_friends, "{bad}");
-            s.friend();
-            while s.greet().is_some() {}
-            assert_eq!(s.seen_friends, s.open_friends, "{bad}");
-        }
-        // 알린 수만 크게 잘못되어도 다음 동물은 알린다
-        let mut s = State::parse("open_friends = 2\nseen_friends = 99");
+    fn locked_or_unknown_skins_fall_back() {
+        let chosen = |skin: &str, total| {
+            let mut s = State::parse(&format!("skin = {skin}"));
+            s.unlock(total);
+            s.skin().id
+        };
+        assert_eq!(
+            (chosen("night", 0), chosen("", 0), chosen("swim", 9999 * H)),
+            ("night", "paper", "paper")
+        );
+        assert_eq!((chosen("blossom", 50 * H - 1), chosen("blossom", 50 * H)), ("paper", "blossom"));
+    }
+
+    /// 모두 열어도 실제로 연 것과 알림은 그대로이고, 끄면 잠긴 것을 다시 못 쓴다.
+    #[test]
+    fn opening_everything_leaves_real_progress_alone() {
+        let mut s = State::parse("character = cow\nworkout = deadlift\nskin = winter");
+        s.unlock(5 * H);
+        let real = s.to_text();
+        s.all = true;
+        assert!(Prize::all().all(|p| s.opened(p)));
+        assert_eq!((s.friend().id, s.workout(), s.skin().id), ("cow", Workout::Deadlift, "winter"));
+        assert_eq!((s.to_text(), s.next().map(Prize::id)), (real, Some("rabbit")));
+        assert_eq!((s.greet().map(Prize::id), s.greet().map(Prize::id)), (Some("hike"), None));
+        assert!(!restart(&s).all);
+        s.all = false;
+        assert_eq!((s.friend().id, s.workout(), s.skin().id), ("dog", Workout::Treadmill, "paper"));
+    }
+
+    /// 1.0.0에서 올라오면 동물은 그대로 있고 다시 알리지 않는다. 새로 생긴 운동만 알린다.
+    #[test]
+    fn updates_from_the_first_version() {
+        let mut s = State::parse("character = pig\nopen_friends = 3\nseen_friends = 2");
         s.unlock(0);
-        assert!(s.greet().is_none());
-        s.unlock(30 * H);
-        assert_eq!(s.greet().map(|f| f.id), Some("pig"));
+        assert_eq!(s.friend().id, "pig");
+        let told: Vec<_> = std::iter::from_fn(|| s.greet()).map(Prize::id).collect();
+        assert_eq!(told, ["hike", "bike", "pig"]);
+    }
+
+    /// 업데이트를 되돌리면 1.0.0이 `open_friends`와 `seen_friends`를 읽는다.
+    #[test]
+    fn the_first_version_can_still_read_it() {
+        let line = |s: &State, key: &str| {
+            let text = s.to_text();
+            let value = text.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix(" = ")).unwrap();
+            value.parse::<usize>().unwrap()
+        };
+        let mut s = State::default();
+        assert_eq!((line(&s, "open_friends"), line(&s, "seen_friends")), (1, 1));
+        s.unlock(100 * H);
+        while s.greet().is_some_and(|p| p.id() != "rabbit") {}
+        assert_eq!((line(&s, "open_friends"), line(&s, "seen_friends")), (4, 2));
+    }
+
+    #[test]
+    fn strange_values_are_harmless() {
+        for bad in ["99", "99999999999999999999999", "9223372036854775807", "-3", "셋", "", "2.5"] {
+            let text =
+                ["best_seconds", "seen", "open_friends", "seen_friends"].map(|k| format!("{k} = {bad}\n"));
+            let mut s = State::parse(&(text.concat() + "character = cow"));
+            s.unlock(10 * H);
+            assert!(s.opened(Prize::Workout(Workout::Hike)), "{bad}");
+            let _ = (s.friend(), s.next());
+            while s.greet().is_some() {}
+            assert!(restart(&s).greet().is_none(), "{bad}");
+        }
     }
 }
