@@ -6,7 +6,14 @@
  * 색은 0xAARRGGBB이고, 반투명한 곳은 알파를 곱해 둔 색이다.
  */
 
-use crate::{gear, lang, tr, tracker::Mood, trf, workout::Workout};
+use crate::{
+    gear,
+    lang::{self, Lang},
+    tr,
+    tracker::Mood,
+    trf,
+    workout::Workout,
+};
 use std::ops::Range;
 
 /// 확대하기 전 그림 크기
@@ -147,7 +154,7 @@ pub struct Scene {
     pub bubble: bool,
     /// 위치와 크기를 바꿀 수 있다는 표시
     pub edit: bool,
-    pub english: bool,
+    pub lang: Lang,
 }
 
 impl Scene {
@@ -158,7 +165,7 @@ impl Scene {
             Mood::Sit => (SIT, 0),
             Mood::Sleep => (SLEEP, 0),
         };
-        Scene { workout, frame, phase, time, bubble, edit: false, english: lang::english() }
+        Scene { workout, frame, phase, time, bubble, edit: false, lang: lang::now() }
     }
 }
 
@@ -364,10 +371,10 @@ pub fn draw(sheet: &Sheet, scene: &Scene, p: &Paint, (w, h): (usize, usize), out
     c.frame(6, FLOOR + 8, 146, H as i32, LINE, p.dark);
     c.rect(7, FLOOR + 9, 145, FLOOR + 11, p.metal);
     let digits = scene.time.bytes().map(|b| if b == b':' { 4 } else { 12 }).sum::<i32>() - 2;
-    let label = if scene.english { 34 } else { 22 };
+    let label = if scene.lang == Lang::Korean { 22 } else { 34 };
     let x = (W as i32 - (label + digits)) / 2;
     c.frame(x - 6, FLOOR + 12, x + label + digits + 6, H as i32 - 2, LINE, p.screen);
-    if scene.english {
+    if scene.lang != Lang::Korean {
         for (x, letter) in (x..).step_by(6).zip(&TODAY) {
             c.glyph(x, FLOOR + 18, letter, 1, p.label);
         }
@@ -517,8 +524,10 @@ mod tests {
         let mut all = vec![0u8; w * moods.len() * h * 4];
         for (n, (mood, step, time, bubble)) in moods.into_iter().enumerate() {
             let mut out = vec![0u32; w * h];
-            let scene =
-                Scene { english: n >= 2, ..Scene::new(Workout::Treadmill, mood, step, time.into(), bubble) };
+            let scene = Scene {
+                lang: if n < 2 { Lang::Korean } else { Lang::English },
+                ..Scene::new(Workout::Treadmill, mood, step, time.into(), bubble)
+            };
             draw(&sheet, &scene, &Paint::default(), (w, h), &mut out);
             assert!(out.iter().all(|p| matches!(p >> 24, 0 | 255)));
             for (i, p) in out.iter().enumerate() {
