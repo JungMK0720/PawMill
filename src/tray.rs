@@ -33,10 +33,10 @@ fn data(window: HWND) -> NOTIFYICONDATAW {
 
 /// 앉아 있는 동물의 얼굴로 아이콘을 만든다.
 fn icon(app: &App) -> HICON {
-    let pixels = render::face(&app.sheet);
-    let n = render::FACE as i32;
-    let mask = [0u8; render::FACE * render::FACE / 8];
     unsafe {
+        let n = GetSystemMetrics(SM_CXSMICON).clamp(16, 64);
+        let pixels = render::face(&app.sheet, n as usize);
+        let mask = vec![0u8; (n * n) as usize];
         let color = CreateBitmap(n, n, 1, 32, pixels.as_ptr() as _);
         let mask = CreateBitmap(n, n, 1, 1, mask.as_ptr() as _);
         let info = ICONINFO { fIcon: 1, xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: color };

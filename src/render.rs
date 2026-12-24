@@ -44,17 +44,33 @@ impl Sheet {
     }
 }
 
-/// 얼굴 그림의 한 변 길이
-pub const FACE: usize = 64;
-
-/// 앉아 있는 프레임에서 얼굴 부분만 잘라 낸다. 트레이 아이콘에 쓴다.
-pub fn face(sheet: &Sheet) -> Vec<u32> {
+/// 앉아 있는 프레임에서 얼굴만 잘라 한 변이 `size`인 그림(0xAARRGGBB)으로 줄인다. 트레이 아이콘에 쓴다.
+/// Windows에 맡기면 가는 테두리가 끊어져 보여서 직접 평균을 낸다.
+pub fn face(sheet: &Sheet, size: usize) -> Vec<u32> {
+    const FACE: usize = 64;
     let at = |x: usize, y: usize| sheet.palette[sheet.pixels[y * FRAME * FRAMES + 6 * FRAME + x] as usize];
     let filled = |x: usize, y: usize| at(x, y) != 0;
     let top = (0..FRAME).find(|&y| (0..FRAME).any(|x| filled(x, y))).unwrap_or(0).min(FRAME - FACE);
     let right =
         (0..FRAME).rev().find(|&x| (0..FRAME).any(|y| filled(x, y))).unwrap_or(FRAME - 1).max(FACE - 1);
-    (0..FACE * FACE).map(|i| at(right + 1 - FACE + i % FACE, top + i / FACE)).collect()
+    let left = right + 1 - FACE;
+    let average = |i: usize| {
+        let (x, y) = (i % size * FACE, i / size * FACE);
+        let (mut sum, mut count) = ([0u32; 3], 0);
+        for k in 0..FACE * FACE {
+            let p = at(left + (x + k % FACE) / size, top + (y + k / FACE) / size);
+            // 투명한 곳의 색이 테두리에 섞이지 않게 뺀다
+            if p != 0 {
+                count += 1;
+                for (c, s) in sum.iter_mut().enumerate() {
+                    *s += p >> (16 - 8 * c) & 0xFF;
+                }
+            }
+        }
+        let [r, g, b] = sum.map(|s| s.checked_div(count).unwrap_or(0));
+        (255 * count / (FACE * FACE) as u32) << 24 | r << 16 | g << 8 | b
+    };
+    (0..size * size).map(average).collect()
 }
 
 /// 화면에 보이는 것. 이전과 같으면 다시 그리지 않아도 된다.
@@ -192,6 +208,21 @@ mod tests {
         }
         assert!(Sheet::from_png(b"not a png").is_err());
         assert!(Sheet::from_png(&std::fs::read("art/characters/dog/turnaround.png").unwrap()).is_err());
+    }
+
+    /// 줄여도 테두리에 그림에 없는 색(투명한 곳의 검정)이 섞이지 않아야 한다.
+    #[test]
+    fn small_icons_have_clean_edges() {
+        let bright = |p: u32| p.to_be_bytes()[1..].iter().map(|&c| c as u32).sum::<u32>();
+        let sheet = Sheet::from_png(&std::fs::read("art/characters/rabbit/sprites.png").unwrap()).unwrap();
+        let darkest = sheet.palette[1..].iter().map(|&p| bright(p)).min().unwrap();
+        let cover = |icon: &[u32]| icon.iter().map(|p| p >> 24).sum::<u32>() / icon.len() as u32;
+        let icons = [16, 24, 32].map(|size| (size, face(&sheet, size)));
+        for (size, icon) in &icons {
+            assert_eq!(icon.len(), size * size);
+            assert!(icon.iter().filter(|p| *p >> 24 != 0).all(|&p| bright(p) + 3 >= darkest));
+            assert!(cover(icon).abs_diff(cover(&icons[0].1)) <= 1);
+        }
     }
 
     /// 모든 상태를 그려 `target/scenes.png`로 저장한다. 눈으로 확인할 때 쓴다.
