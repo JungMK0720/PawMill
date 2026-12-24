@@ -159,7 +159,7 @@ pub const TEXT: super::Table = &[
     ("&Hotkey", "快捷键(&H)"),
     ("&Turn off", "关闭(&O)"),
     ("None", "无"),
-    ("Hides or shows the treadmill.\nClick the box, then press the keys you want.", "用于隐藏或显示跑步机。\n点击输入框，然后按下要使用的按键。"),
+    ("Hides or shows the animal.\nClick the box, then press the keys you want.", "用于隐藏或显示动物。\n点击输入框，然后按下要使用的按键。"),
     ("Another app is using this hotkey.\nChoose a different one.", "其他应用正在使用此快捷键，目前无效。\n请换一个快捷键。"),
     ("{}\nAnother app is using it. Nothing was changed.", "{}\n其他应用正在使用，未作更改。"),
     ("Hold Ctrl, Alt, or the Windows key too.", "请与 Ctrl、Alt 或 Win 键一起按下。"),
@@ -172,6 +172,7 @@ pub const TEXT: super::Table = &[
 
     // 설정: 화면
     ("Appearance", "外观"),
+    ("Animal on screen", "屏幕上的动物"),
     ("S&kin", "皮肤(&K)"),
     ("{} (unlocks at {} hours)", "{}（工作满 {} 小时解锁）"),
     ("Still locked. {} of work to go.", "尚未解锁。再工作 {} 即可解锁。"),
@@ -294,7 +295,7 @@ pub const TEXT: super::Table = &[
     ("Folder for combining records from several PCs. Use the full path of a folder that syncs, such as OneDrive.", "用于合并多台电脑记录的文件夹。请填写 OneDrive 等同步文件夹的完整路径。"),
     ("Leave it empty to keep syncing off.", "留空则不同步。"),
     ("Check for a new version once a day and apply it at the next start (on/off). GitHub downloads only.", "每天检查一次新版本，并在下次启动时更新（on/off）。仅适用于从 GitHub 下载的版本。"),
-    ("Hotkey that hides and shows the treadmill: Ctrl, Alt, or Win with a letter, digit, or F1-F24. Leave it empty for none.", "隐藏或显示跑步机的快捷键。用 Ctrl、Alt 或 Win 搭配字母、数字或 F1-F24。留空则不使用。"),
+    ("Hotkey that hides and shows the animal: Ctrl, Alt, or Win with a letter, digit, or F1-F24. Leave it empty for none.", "隐藏或显示动物的快捷键。用 Ctrl、Alt 或 Win 搭配字母、数字或 F1-F24。留空则不使用。"),
     ("app is the name of an exe file, title is a word in the browser window title.", "app 是可执行文件的名称，title 是浏览器窗口标题中的关键词。"),
     ("You can repeat a key on several lines. Exclusions win over every other rule.", "同一项目可以写多行。排除优先于其他规则。"),
     ("Apps started from these folders are treated as games and excluded.", "从以下文件夹启动的应用会被视为游戏并排除。"),

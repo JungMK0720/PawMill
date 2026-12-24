@@ -384,7 +384,7 @@ fn general_page(window: HWND) {
     }
     check_box(window, AUTOSTART, tr!("Windows 시작 시 실행(&W)", "Start with &Windows"), y + 98);
 
-    section(window, tr!("러닝머신", "Treadmill"), y + 140);
+    section(window, tr!("화면의 동물", "Animal on screen"), y + 140);
     label(window, tr!("핫키(&H)", "&Hotkey"), (X, y + 170, 130));
     let field = edit(window, HOTKEY, ES_READONLY, (FIELD, y + 170, 148));
     unsafe { SetWindowLongPtrW(field, GWLP_WNDPROC, hotkey_proc as *const () as isize) };
@@ -424,7 +424,7 @@ fn screen_page(window: HWND) {
     );
     note(window, HINT, about, (X + 160, 170, W - 160, 38));
 
-    section(window, tr!("러닝머신", "Treadmill"), 228);
+    section(window, tr!("화면의 동물", "Animal on screen"), 228);
     label(window, tr!("크기(&S)", "&Size"), (X, 258, 130));
     let sizes = (shape::MIN..=shape::MAX).step_by(shape::STEP as usize);
     let sizes: Vec<String> = sizes.map(|n| format!("{n}%")).collect();
@@ -702,8 +702,8 @@ fn show_general(window: HWND) {
     let problem = with_view(|v| v.hotkey_problem.clone()).flatten();
     let problem = problem.or((wanted != real).then(|| taken.into()));
     let about = tr!(
-        "러닝머신을 감추거나 보이는 키입니다.\n칸을 누르고 쓸 키를 함께 누르세요.",
-        "Hides or shows the treadmill.\nClick the box, then press the keys you want."
+        "동물을 감추거나 보이는 키입니다.\n칸을 누르고 쓸 키를 함께 누르세요.",
+        "Hides or shows the animal.\nClick the box, then press the keys you want."
     );
     tell(window, HOTKEY_NOTE, problem.as_deref().unwrap_or(about), problem.is_some());
 }
