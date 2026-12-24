@@ -5,7 +5,7 @@
  */
 
 use crate::{
-    ui::{self, Area},
+    ui::{self, Area, LINE, PAPER},
     with_app,
 };
 use pawmill::{day, friends::FRIENDS, tr, trf};
@@ -23,9 +23,7 @@ const CARD: (i32, i32) = (176, 200);
 /// 카드 안에서 그림이 놓이는 크기
 const PICTURE: (i32, i32) = (160, 138);
 
-const PAPER: COLORREF = ui::rgb(0xFF, 0xFF, 0xFF);
 const LOCKED: COLORREF = ui::rgb(0xF7, 0xF0, 0xE4);
-const LINE: COLORREF = ui::rgb(0xE4, 0xD8, 0xC8);
 const SHADOW: u32 = 0xFFCF_C2B4;
 
 /// 화면에 보이는 값
@@ -80,25 +78,6 @@ fn choose(window: HWND, i: usize) {
     unsafe { InvalidateRect(window, null(), 0) };
 }
 
-/// 모서리를 깎은 상자. 두께가 고르도록 실제 픽셀로 계산한다.
-fn frame(p: &ui::Painter, area: Area, grow: i32, t: i32, line: COLORREF, fill: COLORREF) {
-    let r = p.rect(area);
-    let paint = |dx: i32, dy: i32, color| unsafe {
-        let r = RECT {
-            left: r.left - grow + dx,
-            top: r.top - grow + dy,
-            right: r.right + grow - dx,
-            bottom: r.bottom + grow - dy,
-        };
-        let brush = CreateSolidBrush(color);
-        FillRect(p.dc, &r, brush);
-        DeleteObject(brush);
-    };
-    paint(t, 0, line);
-    paint(0, t, line);
-    paint(t, t, fill);
-}
-
 impl Dex {
     fn new() -> Dex {
         let pictures = FRIENDS.iter().map(|f| f.sheet().map(|s| s.sitting()).unwrap_or_default());
@@ -128,10 +107,10 @@ impl Dex {
             let area @ (x, y, w, _) = card(i);
             let (open, current) = (i < open, friend.id == running);
             if self.focus == Some(i) {
-                frame(p, area, 4 * unit, 2 * unit, ui::INK, ui::BACK);
+                p.frame(area, 4 * unit, 2 * unit, ui::INK, ui::BACK);
             }
             let (t, line) = if current { (2 * unit, ui::ACCENT) } else { (unit, LINE) };
-            frame(p, area, 0, t, line, if open { PAPER } else { LOCKED });
+            p.frame(area, 0, t, line, if open { PAPER } else { LOCKED });
 
             let (pixels, width) = &self.pictures[i];
             if !pixels.is_empty() {
@@ -160,7 +139,7 @@ impl Dex {
         }
 
         let area @ (x, y, w, _) = card(FRIENDS.len());
-        frame(p, area, 0, unit, LINE, ui::BACK);
+        p.frame(area, 0, unit, LINE, ui::BACK);
         p.text("?", (x, y + 40, w, 80), 56, true, LINE, DT_CENTER);
         p.text("To Be Opened", (x, y + 150, w, 22), 14, true, ui::FAINT, DT_CENTER);
 
