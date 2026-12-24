@@ -15,7 +15,7 @@ pub const TEXT: super::Table = &[
     ("Show", "显示"),
     ("Hide", "隐藏"),
     ("Pause", "暂停"),
-    ("Friends", "图鉴"),
+    ("Collection", "图鉴"),
     ("Statistics", "统计"),
     ("Settings", "设置"),
     ("Position and size", "位置和大小"),
@@ -34,8 +34,8 @@ pub const TEXT: super::Table = &[
     ("Drag: move · Wheel: size\nEnter: done · Esc: cancel", "拖拽移动 · 滚轮缩放\nEnter 完成 · Esc 取消"),
     ("Drag: move · Wheel: size\nSize {}%", "拖拽移动 · 滚轮缩放\n大小 {}%"),
     ("Hotkey already in use\nChange it in Settings", "快捷键已被占用\n请在设置中更改"),
-    ("New friend: {}\nMeet it in Friends", "{}来啦！\n去图鉴看看吧"),
-    ("New workout: {}\nPick it in Friends", "新运动：{}\n去图鉴选选看"),
+    ("New friend: {}\nMeet it in Collection", "{}来啦！\n去图鉴看看吧"),
+    ("New workout: {}\nPick it in Collection", "新运动：{}\n去图鉴选选看"),
 
     // 동물과 운동
     ("Dog", "小狗"),
@@ -51,9 +51,14 @@ pub const TEXT: super::Table = &[
     ("Deadlifts", "硬拉"),
 
     // 도감
-    ("PawMill Friends", "PawMill 图鉴"),
-    ("Your running friends", "一起奔跑的伙伴"),
-    ("{} · running", "{} · 奔跑中"),
+    ("PawMill Collection", "PawMill 图鉴"),
+    ("Friends", "伙伴"),
+    ("Workouts", "运动"),
+    ("{} · with you", "{} · 陪伴中"),
+    ("{} · now", "{} · 进行中"),
+    ("No art yet", "图片还在制作中"),
+    ("From the start", "一开始就能用"),
+    ("Unlocked at {}h", "满 {} 小时解锁"),
     ("Art by {}", "美术：{}"),
     ("{} to go", "还需 {}"),
     ("Total work time {}", "累计工作时间 {}"),

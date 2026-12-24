@@ -3,7 +3,7 @@
  * Author: Jung Minkyu
  * Purpose: 화면 언어와 문구 고르기
  *
- * 한국어와 영어는 쓰는 자리에 나란히 적는다: `tr!("도감", "Friends")`
+ * 한국어와 영어는 쓰는 자리에 나란히 적는다: `tr!("도감", "Collection")`
  * 다른 언어는 `lang/` 아래 언어마다 하나인 표에 영어 문구를 열쇠로 적는다. 표에 없으면 영어로 보인다.
  */
 
@@ -242,7 +242,7 @@ mod tests {
     fn puts_values_into_the_text() {
         assert_eq!(trf!("앞으로 {}", "{} to go", "3:42"), "앞으로 3:42");
         assert_eq!(trf!("{} {}", "{1} {0}", 1, 2), "1 2");
-        assert_eq!(tr!("도감", "Friends"), "도감");
+        assert_eq!(tr!("도감", "Collection"), "도감");
         assert_eq!(fill("{}月{}日 {}", &[&12, &24, &"4:05"]), "12月24日 4:05");
         assert_eq!(fill("{1} {2}, {0}", &[&2026, &"Dec", &24]), "Dec 24, 2026");
         // 값에 든 괄호는 그대로 둔다
