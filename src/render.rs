@@ -6,7 +6,8 @@
  * 색은 0xAARRGGBB이고, 반투명한 곳은 알파를 곱해 둔 색이다.
  */
 
-use crate::{lang, tr, tracker::Mood, trf};
+use crate::{gear, lang, tr, tracker::Mood, trf, workout::Workout};
+use std::ops::Range;
 
 /// 확대하기 전 그림 크기
 pub const W: usize = 152;
@@ -15,44 +16,83 @@ pub const H: usize = 192;
 pub const BUBBLE: (usize, usize, usize, usize) = (4, 0, 148, 34);
 
 const FRAME: usize = 128;
-const FRAMES: usize = 8;
-const FLOOR: usize = 160;
-const LINE: u32 = 0xFF3A_2430;
+/// 시트에서 쉬는 모습이 놓이는 칸. 그 앞의 네 칸은 운동하는 모습이다.
+const SIT: usize = 4;
+const SLEEP: usize = 5;
+/// 러닝머신 시트에만 있는 걷는 모습 두 칸
+const WALK: usize = 6;
+pub(crate) const FLOOR: i32 = 160;
+pub(crate) const LINE: u32 = 0xFF3A_2430;
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 운동마다 필요한 칸만 모아서 들고 있게 하고, 색 번호를 쓰는 PNG도 읽음
+ * Expected Effect: Adding workouts does not raise memory use, and the images inside the app get smaller
+ */
 /// 색 번호로 바꿔 둔 스프라이트. 원본의 1/4 크기만 차지한다.
 pub struct Sheet {
+    /// 128x128 칸을 차례로 이어 붙인 것
     pixels: Vec<u8>,
     palette: Vec<u32>,
 }
 
 impl Sheet {
-    /// 1024x128 RGBA PNG를 읽는다. 규격이 다르면 이유를 돌려준다.
+    /// 1024x128 PNG를 읽는다. 달리기 4칸, 걷기 2칸, 앉기, 잠자기 순서다. 규격이 다르면 이유를 돌려준다.
     pub fn from_png(data: &[u8]) -> Result<Sheet, String> {
-        let mut reader = png::Decoder::new(data).read_info().map_err(|e| e.to_string())?;
-        let info = reader.info();
-        let rgba = info.color_type == png::ColorType::Rgba && info.bit_depth == png::BitDepth::Eight;
-        if (info.width, info.height) != ((FRAME * FRAMES) as u32, FRAME as u32) || !rgba {
-            let w = FRAME * FRAMES;
-            return Err(trf!("{w}x{FRAME} 8비트 RGBA PNG가 아닙니다", "Not a {w}x{FRAME} 8-bit RGBA PNG"));
+        let mut sheet = Sheet { pixels: vec![], palette: vec![0] };
+        for cells in [0..4, 6..8, 4..6] {
+            sheet.add(data, (8, 1), cells)?;
         }
-        let mut buf = vec![0; reader.output_buffer_size()];
-        reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
-        let mut palette = vec![0u32];
-        let mut pixels = Vec::with_capacity(buf.len() / 4);
-        for p in buf.as_chunks::<4>().0 {
-            let c = if p[3] < 128 { 0 } else { u32::from_be_bytes([255, p[0], p[1], p[2]]) };
-            let i = palette.iter().position(|&x| x == c).unwrap_or_else(|| {
-                palette.push(c);
-                palette.len() - 1
-            });
-            pixels.push(u8::try_from(i).map_err(|_| tr!("색이 255개를 넘습니다", "More than 255 colors"))?);
+        Ok(sheet)
+    }
+
+    /// 운동 그림에서 한 줄(4칸)을, 기본 그림에서 쉬는 모습을 가져온다.
+    pub fn with_workout(base: &[u8], workouts: &[u8], row: usize) -> Result<Sheet, String> {
+        let mut sheet = Sheet { pixels: vec![], palette: vec![0] };
+        sheet.add(workouts, (4, Workout::ALL.len() - 1), row * 4..row * 4 + 4)?;
+        sheet.add(base, (8, 1), 6..8)?;
+        Ok(sheet)
+    }
+
+    /// 가로와 세로의 칸 수가 `grid`인 PNG에서 `cells`번째 칸들을 뒤에 붙인다.
+    fn add(&mut self, data: &[u8], grid: (usize, usize), cells: Range<usize>) -> Result<(), String> {
+        let mut decoder = png::Decoder::new(data);
+        // 색 번호를 쓰는 PNG도 받는다
+        decoder.set_transformations(png::Transformations::EXPAND);
+        let mut reader = decoder.read_info().map_err(|e| e.to_string())?;
+        let size = (reader.info().width as usize, reader.info().height as usize);
+        let (w, h) = (grid.0 * FRAME, grid.1 * FRAME);
+        if size != (w, h) || reader.output_color_type() != (png::ColorType::Rgba, png::BitDepth::Eight) {
+            return Err(trf!("{}x{} 8비트 RGBA PNG가 아닙니다", "Not a {}x{} 8-bit RGBA PNG", w, h));
         }
-        Ok(Sheet { pixels, palette })
+        let mut image = vec![0; reader.output_buffer_size()];
+        reader.next_frame(&mut image).map_err(|e| e.to_string())?;
+        let image = image.as_chunks::<4>().0;
+        for cell in cells {
+            let corner = cell / grid.0 * FRAME * w + cell % grid.0 * FRAME;
+            for y in 0..FRAME {
+                for &[r, g, b, a] in &image[corner + y * w..][..FRAME] {
+                    let color = if a < 128 { 0 } else { u32::from_be_bytes([255, r, g, b]) };
+                    let i = self.palette.iter().position(|&x| x == color).unwrap_or_else(|| {
+                        self.palette.push(color);
+                        self.palette.len() - 1
+                    });
+                    let i =
+                        u8::try_from(i).map_err(|_| tr!("색이 255개를 넘습니다", "More than 255 colors"))?;
+                    self.pixels.push(i);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn at(&self, cell: usize, x: usize, y: usize) -> u32 {
+        self.palette[self.pixels[(cell * FRAME + y) * FRAME + x] as usize]
     }
 
     /// 앉아 있는 모습에서 빈 가장자리를 잘라 낸 그림과 그 너비. 도감에 쓴다.
     pub fn sitting(&self) -> (Vec<u32>, usize) {
-        let at = |x: usize, y: usize| self.palette[self.pixels[y * FRAME * FRAMES + 6 * FRAME + x] as usize];
+        let at = |x: usize, y: usize| self.at(SIT, x, y);
         let columns: Vec<_> = (0..FRAME).filter(|&x| (0..FRAME).any(|y| at(x, y) != 0)).collect();
         let rows: Vec<_> = (0..FRAME).filter(|&y| (0..FRAME).any(|x| at(x, y) != 0)).collect();
         let (Some(&left), Some(&right)) = (columns.first(), columns.last()) else { return (vec![], 0) };
@@ -65,7 +105,7 @@ impl Sheet {
 /// Windows에 맡기면 가는 테두리가 끊어져 보여서 직접 평균을 낸다.
 pub fn face(sheet: &Sheet, size: usize) -> Vec<u32> {
     const FACE: usize = 64;
-    let at = |x: usize, y: usize| sheet.palette[sheet.pixels[y * FRAME * FRAMES + 6 * FRAME + x] as usize];
+    let at = |x: usize, y: usize| sheet.at(SIT, x, y);
     let filled = |x: usize, y: usize| at(x, y) != 0;
     let top = (0..FRAME).find(|&y| (0..FRAME).any(|x| filled(x, y))).unwrap_or(0).min(FRAME - FACE);
     let right =
@@ -90,11 +130,19 @@ pub fn face(sheet: &Sheet, size: usize) -> Vec<u32> {
     (0..size * size).map(average).collect()
 }
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 러닝머신 벨트만 있던 자리에 운동 종류와 기구의 움직임을 함께 담음
+ * Expected Effect: Every workout moves in step with its equipment, and nothing is redrawn while nothing changes
+ */
 /// 화면에 보이는 것. 이전과 같으면 다시 그리지 않아도 된다.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Scene {
+    pub workout: Workout,
+    /// 시트에서 몇 번째 칸인지
     pub frame: usize,
-    pub belt: usize,
+    /// 기구가 움직인 정도
+    pub phase: usize,
     pub time: String,
     pub bubble: bool,
     /// 위치와 크기를 바꿀 수 있다는 표시
@@ -103,31 +151,135 @@ pub struct Scene {
 }
 
 impl Scene {
-    pub fn new(mood: Mood, step: usize, time: String, bubble: bool) -> Scene {
-        let (frame, belt) = match mood {
-            Mood::Run => (step % 4, step * 3 % 12),
-            Mood::Walk => (4 + step / 3 % 2, step % 12),
-            Mood::Sit => (6, 0),
-            Mood::Sleep => (7, 0),
+    pub fn new(workout: Workout, mood: Mood, step: usize, time: String, bubble: bool) -> Scene {
+        let (frame, phase) = match mood {
+            Mood::Run => motion(workout, true, step),
+            Mood::Walk => motion(workout, false, step),
+            Mood::Sit => (SIT, 0),
+            Mood::Sleep => (SLEEP, 0),
         };
-        Scene { frame, belt, time, bubble, edit: false, english: lang::english() }
+        Scene { workout, frame, phase, time, bubble, edit: false, english: lang::english() }
     }
 }
 
-struct Canvas(Vec<u32>);
+/// 동물 없이 기구만 그린 128x128 그림. 운동하는 모습의 `frame`번째 칸을 이 위에 그리면 자리가 맞는다.
+pub fn guide(workout: Workout, frame: usize) -> Vec<u32> {
+    // 그 칸이 처음 나오는 때
+    let step = (0..).find(|&s| motion(workout, true, s).0 == frame % 4).unwrap_or(0);
+    let mut c = Canvas(vec![0; W * H]);
+    gear::draw(&mut c, &Paint::default(), workout, motion(workout, true, step).1, false);
+    let (left, top) = gear::place(workout, frame);
+    let (left, top) = (left as usize, top as usize);
+    (top..top + FRAME).flat_map(|y| c.0[y * W + left..][..FRAME].to_vec()).collect()
+}
 
+/// 움직이는 동안의 그림과 기구. `run`이 아니면 같은 동작을 느리게 한다.
+fn motion(workout: Workout, run: bool, step: usize) -> (usize, usize) {
+    /// 한 번 들었다 내리는 동안의 높이
+    const REP: [usize; 16] = [0, 0, 0, 1, 2, 3, 3, 3, 3, 3, 2, 1, 0, 0, 0, 0];
+    let slow = |n: usize| if run { step } else { step / n };
+    match workout {
+        Workout::Treadmill if run => (step % 4, step * 3 % 12),
+        Workout::Treadmill => (WALK + step / 3 % 2, step % 12),
+        // 두 걸음에 비탈 24칸
+        Workout::Hike => (slow(2) / 2 % 4, slow(2) % 56),
+        Workout::Bike => (slow(3) % 4, slow(3) % 12),
+        // 두 장면에 계단 하나
+        Workout::Stairs => {
+            let down = if run { step * 3 } else { step };
+            (down / 6 % 4, down % 12)
+        }
+        Workout::PullUp | Workout::Deadlift => (REP[slow(2) % 16], REP[slow(2) % 16]),
+    }
+}
+
+/// 운동 기구와 시간판의 색
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Paint {
+    /// 기구의 쇠. 보통, 밝은 곳, 어두운 곳.
+    pub metal: u32,
+    pub light: u32,
+    pub dark: u32,
+    /// 눈에 띄는 색
+    pub point: u32,
+    /// 벨트와 고무. 바탕, 윤기, 무늬.
+    pub belt: u32,
+    pub shine: u32,
+    pub mark: u32,
+    /// 시간판의 바탕, 숫자, 글자
+    pub screen: u32,
+    pub digit: u32,
+    pub label: u32,
+    /// 등산길의 나무, 풀, 흙
+    pub leaf: u32,
+    pub grass: u32,
+    pub soil: u32,
+    pub bubble: u32,
+}
+
+impl Default for Paint {
+    fn default() -> Paint {
+        Paint {
+            metal: 0xFF8A_94A6,
+            light: 0xFFB9_C2D0,
+            dark: 0xFF5B_6578,
+            point: 0xFFFF_7A59,
+            belt: 0xFF2E_3340,
+            shine: 0xFF4A_5162,
+            mark: 0xFF7B_8499,
+            screen: 0xFF16_2420,
+            digit: 0xFF9C_F0A8,
+            label: 0xFF6F_B87C,
+            leaf: 0xFF3F_8F6B,
+            grass: 0xFF7C_B66A,
+            soil: 0xFF9A_7558,
+            bubble: 0xFFFF_FBF0,
+        }
+    }
+}
+
+pub(crate) struct Canvas(Vec<u32>);
+
+/// 좌표가 그림 밖으로 나가면 잘라 낸다.
 impl Canvas {
-    fn rect(&mut self, x0: usize, y0: usize, x1: usize, y1: usize, c: u32) {
-        for y in y0..y1.min(H) {
-            self.0[y * W + x0..y * W + x1.min(W)].fill(c);
+    pub fn rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, c: u32) {
+        let (x0, x1) = (x0.max(0) as usize, x1.clamp(0, W as i32) as usize);
+        for y in y0.max(0) as usize..y1.clamp(0, H as i32) as usize {
+            if x0 < x1 {
+                self.0[y * W + x0..y * W + x1].fill(c);
+            }
         }
     }
 
     /// 모서리를 한 칸씩 깎은 테두리 상자
-    fn frame(&mut self, x0: usize, y0: usize, x1: usize, y1: usize, line: u32, fill: u32) {
+    pub fn frame(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, line: u32, fill: u32) {
         self.rect(x0 + 1, y0, x1 - 1, y1, line);
         self.rect(x0, y0 + 1, x1, y1 - 1, line);
         self.rect(x0 + 1, y0 + 1, x1 - 1, y1 - 1, fill);
+    }
+
+    /// 두께가 `t`인 선
+    pub fn line(&mut self, a: (i32, i32), b: (i32, i32), t: i32, c: u32) {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let n = dx.abs().max(dy.abs()).max(1);
+        for i in 0..=n {
+            let at = |from: i32, d: i32| from + (2 * d * i + n).div_euclid(2 * n) - t / 2;
+            let (x, y) = (at(a.0, dx), at(a.1, dy));
+            self.rect(x, y, x + t, y + t, c);
+        }
+    }
+
+    /// 반지름이 `inner`보다 크고 `outer`까지인 고리
+    pub fn ring(&mut self, (cx, cy): (i32, i32), outer: i32, inner: i32, c: u32) {
+        let far = |r: i32| (2 * r + 1).pow(2);
+        for y in -outer..=outer {
+            for x in -outer..=outer {
+                let d = 4 * (x * x + y * y);
+                if d <= far(outer) && (inner == 0 || d > far(inner)) {
+                    self.rect(cx + x, cy + y, cx + x + 1, cy + y + 1, c);
+                }
+            }
+        }
     }
 
     /// 창 전체를 잡을 수 있게 옅게 칠하고, 점선 테두리와 모서리 손잡이를 그린다.
@@ -142,16 +294,31 @@ impl Canvas {
         for y in 0..H {
             (self.0[y * W], self.0[y * W + W - 1]) = (dash(y), dash(y));
         }
-        for (x, y) in [(0, 0), (W - 9, 0), (0, H - 9), (W - 9, H - 9)] {
+        let (w, h) = (W as i32, H as i32);
+        for (x, y) in [(0, 0), (w - 9, 0), (0, h - 9), (w - 9, h - 9)] {
             self.rect(x, y, x + 9, y + 9, 0xFF1F_8A84);
             self.rect(x + 2, y + 2, x + 7, y + 7, 0xFFFF_FBF0);
         }
     }
 
-    fn glyph(&mut self, x: usize, y: usize, rows: &[&str], zoom: usize, c: u32) {
-        for (j, row) in rows.iter().enumerate() {
-            for (i, _) in row.bytes().enumerate().filter(|(_, b)| *b == b'#') {
-                self.rect(x + i * zoom, y + j * zoom, x + (i + 1) * zoom, y + (j + 1) * zoom, c);
+    fn glyph(&mut self, x: i32, y: i32, rows: &[&str], zoom: i32, c: u32) {
+        for (y, row) in (y..).step_by(zoom as usize).zip(rows) {
+            for (x, dot) in (x..).step_by(zoom as usize).zip(row.bytes()) {
+                if dot == b'#' {
+                    self.rect(x, y, x + zoom, y + zoom, c);
+                }
+            }
+        }
+    }
+
+    fn sprite(&mut self, sheet: &Sheet, cell: usize, (left, top): (i32, i32)) {
+        for y in 0..FRAME {
+            for x in 0..FRAME {
+                let color = sheet.at(cell, x, y);
+                if color != 0 {
+                    let (x, y) = (left + x as i32, top + y as i32);
+                    self.rect(x, y, x + 1, y + 1, color);
+                }
             }
         }
     }
@@ -184,64 +351,44 @@ const COLON: [&str; 7] = [".", "#", ".", ".", ".", "#", "."];
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 정수배뿐 아니라 임의의 크기로 그리고, 영어 화면에서는 TODAY라고 적음
- * Expected Effect: Pixel art keeps clean edges at every size from 75% to 400% in both languages
+ * Purpose: 정수배뿐 아니라 임의의 크기로 그리고, 러닝머신 말고 다른 운동 기구도 그리고, 영어 화면에서는 TODAY라고 적음
+ * Expected Effect: Pixel art keeps clean edges at every size from 75% to 400% for every workout and language
  */
 /// 그림을 너비 `w`, 높이 `h`에 맞춰 `out`에 쓴다.
-pub fn draw(sheet: &Sheet, scene: &Scene, (w, h): (usize, usize), out: &mut [u32]) {
+pub fn draw(sheet: &Sheet, scene: &Scene, p: &Paint, (w, h): (usize, usize), out: &mut [u32]) {
     let mut c = Canvas(vec![0; W * H]);
-
-    // 손잡이 기둥과 계기판
-    c.frame(133, 96, 139, FLOOR + 4, LINE, 0xFF8A_94A6);
-    c.rect(134, 97, 135, FLOOR, 0xFFB9_C2D0);
-    c.frame(122, 90, 146, 98, LINE, 0xFF5B_6578);
-    c.rect(123, 91, 145, 93, 0xFF8A_94A6);
-    c.rect(139, 94, 142, 96, 0xFFFF_7A59);
-
-    // 벨트: 달리는 방향과 반대로 무늬가 흐른다
-    c.frame(2, FLOOR, 150, FLOOR + 9, LINE, 0xFF2E_3340);
-    c.rect(4, FLOOR + 1, 148, FLOOR + 3, 0xFF4A_5162);
-    for i in 0..13 {
-        let x = i * 12 + 12 - scene.belt;
-        c.rect(x.clamp(4, 148), FLOOR + 1, (x + 3).clamp(4, 148), FLOOR + 3, 0xFF7B_8499);
-    }
+    let rest = matches!(scene.frame, SIT | SLEEP);
+    gear::draw(&mut c, p, scene.workout, scene.phase, rest);
 
     // 몸체와 시간
-    c.frame(6, FLOOR + 8, 146, H, LINE, 0xFF5B_6578);
-    c.rect(7, FLOOR + 9, 145, FLOOR + 11, 0xFF8A_94A6);
-    let digits = scene.time.bytes().map(|b| if b == b':' { 4 } else { 12 }).sum::<usize>() - 2;
+    c.frame(6, FLOOR + 8, 146, H as i32, LINE, p.dark);
+    c.rect(7, FLOOR + 9, 145, FLOOR + 11, p.metal);
+    let digits = scene.time.bytes().map(|b| if b == b':' { 4 } else { 12 }).sum::<i32>() - 2;
     let label = if scene.english { 34 } else { 22 };
-    let x = (W - (label + digits)) / 2;
-    c.frame(x - 6, FLOOR + 12, x + label + digits + 6, H - 2, LINE, 0xFF16_2420);
-    let (green, soft) = (0xFF9C_F0A8, 0xFF6F_B87C);
+    let x = (W as i32 - (label + digits)) / 2;
+    c.frame(x - 6, FLOOR + 12, x + label + digits + 6, H as i32 - 2, LINE, p.screen);
     if scene.english {
-        for (i, letter) in TODAY.iter().enumerate() {
-            c.glyph(x + i * 6, FLOOR + 18, letter, 1, soft);
+        for (x, letter) in (x..).step_by(6).zip(&TODAY) {
+            c.glyph(x, FLOOR + 18, letter, 1, p.label);
         }
     } else {
-        c.glyph(x, FLOOR + 17, &O, 1, soft);
-        c.glyph(x + 8, FLOOR + 17, &NEUL, 1, soft);
+        c.glyph(x, FLOOR + 17, &O, 1, p.label);
+        c.glyph(x + 8, FLOOR + 17, &NEUL, 1, p.label);
     }
     let mut x = x + label;
     for b in scene.time.bytes() {
         match b {
-            b'0'..=b'9' => c.glyph(x, FLOOR + 14, &DIGITS[(b - b'0') as usize], 2, green),
-            _ => c.glyph(x, FLOOR + 14, &COLON, 2, green),
+            b'0'..=b'9' => c.glyph(x, FLOOR + 14, &DIGITS[(b - b'0') as usize], 2, p.digit),
+            _ => c.glyph(x, FLOOR + 14, &COLON, 2, p.digit),
         }
         x += if b == b':' { 4 } else { 12 };
     }
 
-    // 동물. 스프라이트의 바닥선은 120이다.
-    let top = FLOOR + 1 - 120;
-    for y in 0..FRAME {
-        let row = &sheet.pixels[y * FRAME * FRAMES + scene.frame * FRAME..][..FRAME];
-        for (x, &i) in row.iter().enumerate().filter(|(_, i)| **i != 0) {
-            c.0[(y + top) * W + x] = sheet.palette[i as usize];
-        }
-    }
+    let seat = if rest { Workout::Treadmill } else { scene.workout };
+    c.sprite(sheet, scene.frame, gear::place(seat, scene.frame));
     if scene.bubble {
         let (x0, y0, x1, y1) = BUBBLE;
-        c.frame(x0, y0, x1, y1, LINE, 0xFFFF_FBF0);
+        c.frame(x0 as i32, y0 as i32, x1 as i32, y1 as i32, LINE, p.bubble);
     }
 
     if scene.edit {
@@ -337,13 +484,13 @@ mod tests {
     #[test]
     fn every_size_is_clean() {
         let sheet = Sheet::from_png(DOG).unwrap();
-        let scene = Scene::new(Mood::Run, 1, "3:42".into(), true);
+        let scene = Scene::new(Workout::Treadmill, Mood::Run, 1, "3:42".into(), true);
         let mut one = vec![0u32; W * H];
-        draw(&sheet, &scene, (W, H), &mut one);
+        draw(&sheet, &scene, &Paint::default(), (W, H), &mut one);
         for percent in (75..=400).step_by(25) {
             let (w, h) = (W * percent / 100, H * percent / 100);
             let mut out = vec![0u32; w * h];
-            draw(&sheet, &scene, (w, h), &mut out);
+            draw(&sheet, &scene, &Paint::default(), (w, h), &mut out);
             for (i, p) in out.iter().enumerate() {
                 let [a, r, g, b] = p.to_be_bytes();
                 assert!(r.max(g).max(b) <= a, "{percent}% {i}");
@@ -370,8 +517,9 @@ mod tests {
         let mut all = vec![0u8; w * moods.len() * h * 4];
         for (n, (mood, step, time, bubble)) in moods.into_iter().enumerate() {
             let mut out = vec![0u32; w * h];
-            let scene = Scene { english: n >= 2, ..Scene::new(mood, step, time.into(), bubble) };
-            draw(&sheet, &scene, (w, h), &mut out);
+            let scene =
+                Scene { english: n >= 2, ..Scene::new(Workout::Treadmill, mood, step, time.into(), bubble) };
+            draw(&sheet, &scene, &Paint::default(), (w, h), &mut out);
             assert!(out.iter().all(|p| matches!(p >> 24, 0 | 255)));
             for (i, p) in out.iter().enumerate() {
                 let at = (i / w * w * moods.len() + n * w + i % w) * 4;

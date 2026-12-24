@@ -7,7 +7,7 @@
  */
 
 use crate::ui::{self, ACCENT, BACK, INK, LINE, PAPER};
-use pawmill::{friends::FRIENDS, lang, tr};
+use pawmill::{friends::FRIENDS, lang, tr, workout::Workout};
 use std::{cell::Cell, mem::zeroed, ptr::null_mut};
 use windows_sys::{
     w,
@@ -100,7 +100,7 @@ fn show(owner: HWND, text: &str, buttons: &[(i32, &str)], main: i32) -> bool {
         for (id, name, area) in places.into_iter().rev() {
             ui::child(window, "BUTTON", name, WS_TABSTOP | BS_OWNERDRAW as u32, id, area);
         }
-        let dog = FRIENDS[0].sheet().map(|s| s.sitting()).unwrap_or_default();
+        let dog = FRIENDS[0].sheet(Workout::default()).map(|s| s.sitting()).unwrap_or_default();
         let dialog = Dialog { owner, dog, height, main, yes: Cell::new(false) };
         SetPropW(window, w!("dialog"), &dialog as *const Dialog as HANDLE);
         if !owner.is_null() {

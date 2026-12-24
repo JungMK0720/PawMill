@@ -8,7 +8,7 @@ use crate::{
     ui::{self, Area, LINE, PAPER},
     with_app,
 };
-use pawmill::{day, friends::FRIENDS, prize::Prize, tr, trf};
+use pawmill::{day, friends::FRIENDS, prize::Prize, tr, trf, workout::Workout};
 use std::{cell::RefCell, ptr::null};
 use windows_sys::Win32::{
     Foundation::*,
@@ -83,7 +83,8 @@ fn choose(window: HWND, i: usize) {
 
 impl Dex {
     fn new() -> Dex {
-        let pictures = FRIENDS.iter().map(|f| f.sheet().map(|s| s.sitting()).unwrap_or_default());
+        let pictures =
+            FRIENDS.iter().map(|f| f.sheet(Workout::default()).map(|s| s.sitting()).unwrap_or_default());
         Dex { pictures: pictures.collect(), focus: None, shown: now() }
     }
 

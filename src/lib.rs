@@ -8,6 +8,7 @@
 
 pub mod day;
 pub mod friends;
+pub mod gear;
 pub mod hotkey;
 pub mod lang;
 pub mod prize;
