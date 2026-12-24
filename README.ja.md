@@ -117,4 +117,6 @@ Windows と [Rust](https://rustup.rs) が必要です。
 - **キャラクターアート（`art/` と `docs/` 内の画像）：** CC BY 4.0（[art/LICENSE](art/LICENSE)）
 - **サードパーティ表記：** [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)
 
-デフォルトのキャラクターとスキンのアートは生成 AI で作成し、背景や色を整える編集を加えています。
+## 生成 AI の利用
+
+このアプリのコード、ドキュメント、日本語・中国語の翻訳には生成 AI を利用しました。デフォルトのキャラクターとスキンの画像も AI で生成し、背景と色を整えました。

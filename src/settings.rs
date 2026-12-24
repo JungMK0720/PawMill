@@ -588,6 +588,11 @@ fn data_page(window: HWND) {
     note(window, DATA_NOTE, "", (X, 410, W, 38));
 }
 
+/*
+ * Fixed: 25DEC2026
+ * Purpose: 그림뿐 아니라 개발에도 생성형 AI를 활용했음을 밝힘
+ * Expected Effect: Anyone can see how the app was made without leaving it.
+ */
 fn about_page(window: HWND) {
     section(window, &format!("{} {}", lang::name(), env!("CARGO_PKG_VERSION")), 56);
     let about = tr!(
@@ -602,8 +607,8 @@ fn about_page(window: HWND) {
         (
             tr!("라이선스", "Licenses"),
             tr!(
-                "코드는 GPL-3.0, 그림은 CC BY 4.0입니다.\n그림은 생성형 AI로 만들었습니다.",
-                "Code: GPL-3.0. Artwork: CC BY 4.0.\nThe artwork was made with generative AI."
+                "코드는 GPL-3.0, 그림은 CC BY 4.0입니다.\n개발과 그림에 생성형 AI를 활용했습니다.",
+                "Code: GPL-3.0. Artwork: CC BY 4.0.\nGenerative AI was used for both development and artwork."
             ),
         ),
         (

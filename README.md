@@ -117,4 +117,6 @@ Windows와 [Rust](https://rustup.rs)가 필요합니다.
 - **캐릭터 그림(`art/`, `docs/`의 그림):** CC BY 4.0 ([art/LICENSE](art/LICENSE))
 - **함께 들어간 외부 코드 고지:** [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)
 
-기본 캐릭터와 스킨 그림은 생성형 AI로 만든 뒤 배경과 색을 정리했습니다.
+## 생성형 AI 활용
+
+이 앱의 코드와 문서, 일본어·중국어 번역에는 생성형 AI를 활용했습니다. 기본 캐릭터와 스킨 그림은 AI로 만든 뒤 배경과 색을 정리했습니다.
