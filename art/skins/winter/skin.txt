@@ -1,0 +1,24 @@
+name = 겨울
+name_en = Winter
+
+back = #F5FAFE
+ink = #1F3046
+faint = #546C84
+accent = #1C68A8
+paper = #FFFFFF
+line = #CCDCEB
+
+gear_metal = #8FA9C4
+gear_light = #D6E6F5
+gear_dark = #557091
+gear_point = #4FA8E0
+gear_belt = #2B3A4E
+gear_shine = #48607C
+gear_mark = #7E9AB8
+gear_screen = #10202F
+gear_digit = #A8E4FF
+gear_label = #74AFCC
+gear_leaf = #5E8F95
+gear_grass = #EEF5FB
+gear_soil = #A9BBCD
+gear_bubble = #F8FCFF

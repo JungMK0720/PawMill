@@ -12,7 +12,8 @@ use pawmill::{
     day,
     friends::{Friend, FRIENDS},
     prize::Prize,
-    render::{self, Paint, Scene},
+    render::{self, Scene},
+    skin::{self, Color},
     tr,
     tracker::Mood,
     trf,
@@ -41,9 +42,6 @@ const VIEW: Area = (16, 52, 564, 2 * ROW - 4);
 const PICTURE: (i32, i32) = (160, 138);
 /// 스크롤 막대의 번호
 const BAR: i32 = 1;
-
-const LOCKED: COLORREF = ui::rgb(0xF7, 0xF0, 0xE4);
-const SHADOW: u32 = 0xFFCF_C2B4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tab {
@@ -147,8 +145,9 @@ fn exercise(window: HWND, friend: &Friend, workout: Workout) -> Result<(Vec<u32>
     let scene = Scene::new(workout, Mood::Run, step, String::new(), false);
     let size = |n: usize| ui::px(window, n as i32) as usize;
     let (w, h) = (size(render::W), size(render::H));
+    let paint = with_app(|a| a.paint).unwrap_or_default();
     let mut out = vec![0; w * h];
-    render::draw(&friend.sheet(workout)?, &scene, &Paint::default(), (w, h), &mut out);
+    render::draw(&friend.sheet(workout)?, &scene, &paint, (w, h), &mut out);
     out.truncate(w * size(168));
     out.drain(..w * size(30));
     Ok((out, w))
@@ -329,7 +328,7 @@ impl Dex {
                 p.frame(area, 4 * unit, 2 * unit, INK, BACK);
             }
             let (t, line) = if chosen { (2 * unit, ACCENT) } else { (unit, LINE) };
-            p.frame(area, 0, t, line, if open { PAPER } else { LOCKED });
+            p.frame(area, 0, t, line, if open { PAPER } else { Color::Side });
             if !pixels.is_empty() {
                 let units = |n: usize| n as i32 * zoom * 96 / self.scale;
                 let px = x + (w - units(*width)) / 2;
@@ -337,7 +336,9 @@ impl Dex {
                 if open {
                     p.image(pixels, *width, px, py, zoom);
                 } else {
-                    let dark = |&c: &u32| if c >> 24 < 128 { 0 } else { SHADOW };
+                    // 잠긴 것은 그림자만 보인다
+                    let shadow = 0xFF00_0000 | skin::mix(ui::rgb(LINE), ui::rgb(FAINT), 25);
+                    let dark = |&c: &u32| if c >> 24 < 128 { 0 } else { shadow };
                     p.image(&pixels.iter().map(dark).collect::<Vec<_>>(), *width, px, py, zoom);
                 }
             }
