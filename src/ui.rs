@@ -51,9 +51,14 @@ pub fn set_colors(colors: Colors, high_contrast: bool) -> bool {
     was != (colors, native)
 }
 
-/// 지금 스킨에서 이 일을 맡은 색
+/// 지금 스킨에서 이 일을 맡은 색(0xRRGGBB)
+pub fn rgb(color: Color) -> u32 {
+    COLORS.get().get(color)
+}
+
+/// `rgb`를 Windows에 넘기는 순서로 바꾼 것
 pub fn native(color: Color) -> COLORREF {
-    COLORS.get().get(color).swap_bytes() >> 8
+    rgb(color).swap_bytes() >> 8
 }
 
 /// `WM_CTLCOLOR*`에 답할 바탕. 지우지 않아도 된다.
@@ -774,6 +779,17 @@ impl Painter {
             let brush = CreateSolidBrush(native(color));
             FillRect(self.dc, &self.rect(area), brush);
             DeleteObject(brush);
+        }
+    }
+
+    /// `area` 밖으로 나가는 것은 그리지 않는다.
+    pub fn clip(&self, area: Area, draw: impl FnOnce()) {
+        let r = self.rect(area);
+        unsafe {
+            let old = SaveDC(self.dc);
+            IntersectClipRect(self.dc, r.left, r.top, r.right, r.bottom);
+            draw();
+            RestoreDC(self.dc, old);
         }
     }
 

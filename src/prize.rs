@@ -69,10 +69,10 @@ impl Prize {
         match self {
             Prize::Friend(_) => {
                 let name = format!("{name}{}", if lang::now() == Lang::Korean { subject(name) } else { "" });
-                trf!("{} 왔어요!\n도감에서 만나보세요", "New friend: {}\nMeet it in Friends", name)
+                trf!("{} 왔어요!\n도감에서 만나보세요", "New friend: {}\nMeet it in Collection", name)
             }
             Prize::Workout(_) => {
-                trf!("새 운동: {}\n도감에서 골라 보세요", "New workout: {}\nPick it in Friends", name)
+                trf!("새 운동: {}\n도감에서 골라 보세요", "New workout: {}\nPick it in Collection", name)
             }
             Prize::Skin(_) => {
                 trf!("새 스킨: {}\n도감에서 골라 보세요", "New skin: {}\nPick it in Collection", name)
