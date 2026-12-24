@@ -54,11 +54,14 @@ for name in STD:
         lines = [c for c in copyrights(blocks[name]) if "yyyy" not in c]
         out += [f"{blocks[name].split()[0]} (in the Rust standard library)"] + [f"    {c}" for c in lines]
 
+# Fixed: 24DEC2026
+# Purpose: mingw-w64 라이선스를 주소 대신 전문으로 넣음
+# Expected Effect: The release meets the license terms of the MinGW-w64 runtime
+# 원본: https://sourceforge.net/p/mingw-w64/mingw-w64/ci/master/tree/COPYING.MinGW-w64-runtime/
+mingw = (ROOT / "tools/COPYING.MinGW-w64-runtime.txt").read_text(encoding="utf-8").strip()
 out += ["", "-" * 70, "MIT License", "", plain("MIT.txt").split("\n\n", 2)[-1], "",
         "-" * 70, "Unicode data tables in the Rust standard library", "", plain("Unicode-3.0.txt"), "",
-        "-" * 70, "MinGW-w64 runtime (Zope Public License 2.1)", "",
-        "Copyright (c) 2009-2026 by the mingw-w64 project - https://www.mingw-w64.org",
-        "https://github.com/mingw-w64/mingw-w64/tree/master/COPYING.MinGW-w64-runtime", "",
-        "GCC runtime library (GPL-3.0 with the GCC Runtime Library Exception 3.1)", "",
+        "-" * 70, "MinGW-w64 runtime - https://www.mingw-w64.org", "", mingw, "",
+        "-" * 70, "GCC runtime library (GPL-3.0 with the GCC Runtime Library Exception 3.1)", "",
         "Copyright (c) Free Software Foundation, Inc. - https://gcc.gnu.org", ""]
 (ROOT / "THIRD-PARTY-NOTICES.txt").write_text("\n".join(out), encoding="utf-8", newline="\n")
