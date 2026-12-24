@@ -48,7 +48,7 @@ macro_rules! friend {
 /// 운동하는 그림 `workouts.png`도 있으면 끝에 `workouts`를 붙인다.
 pub static FRIENDS: &[Friend] = &[
     friend!("dog", "강아지", "Dog", 0, "Jung Minkyu", workouts),
-    friend!("rabbit", "토끼", "Rabbit", 10, "Jung Minkyu"),
+    friend!("rabbit", "토끼", "Rabbit", 10, "Jung Minkyu", workouts),
     friend!("pig", "돼지", "Pig", 30, "Jung Minkyu", workouts),
     friend!("chicken", "닭", "Chicken", 100, "Jung Minkyu"),
     friend!("cow", "소", "Cow", 300, "Jung Minkyu"),
