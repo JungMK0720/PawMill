@@ -18,6 +18,7 @@ use pawmill::{
     records::{self, Store},
     render::{self, Scene, Sheet},
     rules::{Class, Config, DEFAULT_CONFIG},
+    shape::{self, Drag, Shape},
     state::State,
     tracker::{Mood, Tracker},
 };
@@ -53,18 +54,22 @@ struct Surface {
     bitmap: HBITMAP,
     old: HGDIOBJ,
     bits: *mut u32,
-    scale: usize,
+    width: usize,
+    height: usize,
+    /// 원래 그림에 대한 퍼센트
+    size: usize,
     font: HFONT,
 }
 
 impl Surface {
-    fn new(scale: usize) -> Option<Surface> {
+    fn new(shape: Shape) -> Option<Surface> {
+        let (width, height) = shape.pixels();
         unsafe {
             let mut info: BITMAPINFO = zeroed();
             info.bmiHeader = BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: (render::W * scale) as i32,
-                biHeight: -((render::H * scale) as i32),
+                biWidth: width,
+                biHeight: -height,
                 biPlanes: 1,
                 biBitCount: 32,
                 ..zeroed()
@@ -79,36 +84,41 @@ impl Surface {
             let old = SelectObject(dc, bitmap);
             SetBkMode(dc, TRANSPARENT as i32);
             SetTextColor(dc, 0x0030_243A);
-            Some(Surface { dc, bitmap, old, bits: bits as *mut u32, scale, font: null_mut() })
+            let (bits, width, height) = (bits as *mut u32, width as usize, height as usize);
+            Some(Surface {
+                dc,
+                bitmap,
+                old,
+                bits,
+                width,
+                height,
+                size: shape.size as usize,
+                font: null_mut(),
+            })
         }
     }
 
-    fn size(&self) -> (i32, i32) {
-        ((render::W * self.scale) as i32, (render::H * self.scale) as i32)
-    }
-
     fn pixels(&mut self) -> &mut [u32] {
-        unsafe { std::slice::from_raw_parts_mut(self.bits, render::W * render::H * self.scale * self.scale) }
+        unsafe { std::slice::from_raw_parts_mut(self.bits, self.width * self.height) }
     }
 
     /// 말풍선 글자. GDI는 알파를 지우므로 쓴 뒤에 다시 불투명하게 만든다.
     fn text(&mut self, text: &str) {
-        let s = self.scale;
+        let at = |n: usize| n * self.size / 100;
         let (x0, y0, x1, y1) = render::BUBBLE;
         unsafe {
             if self.font.is_null() {
-                let (height, face) = (-(11 * s as i32), wide("맑은 고딕"));
+                let (height, face) = (-(at(11) as i32), wide("맑은 고딕"));
                 let (weight, quality) = (FW_NORMAL as i32, ANTIALIASED_QUALITY as u32);
                 self.font = CreateFontW(height, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, quality, 0, face.as_ptr());
             }
             let old = SelectObject(self.dc, self.font);
             for (i, line) in text.lines().enumerate() {
-                let top = (y0 + 2 + i * 15) * s;
                 let mut r = RECT {
-                    left: (x0 * s) as i32,
-                    top: top as i32,
-                    right: (x1 * s) as i32,
-                    bottom: (top + 15 * s) as i32,
+                    left: at(x0) as i32,
+                    top: at(y0 + 2 + i * 15) as i32,
+                    right: at(x1) as i32,
+                    bottom: at(y0 + 17 + i * 15) as i32,
                 };
                 let line = wide(line);
                 DrawTextW(self.dc, line.as_ptr(), -1, &mut r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -116,9 +126,11 @@ impl Surface {
             SelectObject(self.dc, old);
             GdiFlush();
         }
-        let w = render::W * s;
-        for row in self.pixels().chunks_exact_mut(w).take(y1 * s).skip((y0 + 1) * s) {
-            row[(x0 + 1) * s..(x1 - 1) * s].iter_mut().for_each(|p| *p |= 0xFF00_0000);
+        // 크기가 정수배가 아닐 때 테두리까지 불투명해지지 않도록 안쪽으로 한 칸 더 들어간다
+        let (left, right, top, bottom) = (at(x0 + 1) + 1, at(x1 - 1), at(y0 + 1) + 1, at(y1 - 1));
+        let w = self.width;
+        for row in self.pixels().chunks_exact_mut(w).take(bottom).skip(top) {
+            row[left..right].iter_mut().for_each(|p| *p |= 0xFF00_0000);
         }
     }
 }
@@ -162,9 +174,14 @@ struct App {
     hidden: bool,
     /// 전체 화면 앱 때문에 잠시 숨었는지
     covered: bool,
-    /// 옮길 수 있는 상태인지 (Ctrl+Alt)
+    shape: Shape,
+    /// 마우스로 옮기거나 크기를 바꿀 수 있는 상태인지
     movable: bool,
-    moving: bool,
+    /// 트레이 메뉴에서 위치·크기 바꾸기를 골랐을 때, 취소하면 돌아갈 자리
+    editing: Option<Shape>,
+    drag: Option<Drag>,
+    /// 아직 한 칸이 안 된 휠 움직임
+    wheel: i32,
 }
 
 thread_local! {
@@ -206,7 +223,7 @@ impl App {
         }
         self.tray_update();
 
-        let covered = system::fullscreen() && !self.moving;
+        let covered = system::fullscreen() && !self.movable;
         if covered != self.covered {
             self.covered = covered;
             self.apply_visibility();
@@ -297,12 +314,14 @@ impl App {
 
     fn animate(&mut self) {
         self.step = self.step.wrapping_add(1);
-        let movable = self.moving
+        let movable = self.editing.is_some()
+            || self.drag.is_some()
             || (system::key_down(VK_CONTROL)
                 && system::key_down(VK_MENU)
                 && (self.movable || self.hovered()));
         if movable != self.movable {
             self.movable = movable;
+            self.wheel = 0;
             unsafe {
                 let style = GetWindowLongPtrW(self.window, GWL_EXSTYLE);
                 let through = WS_EX_TRANSPARENT as isize;
@@ -315,13 +334,11 @@ impl App {
 
     /// 마우스가 동물이나 러닝머신 위에 있는지. 클릭은 통과해도 위치는 알 수 있다.
     fn hovered(&self) -> bool {
-        unsafe {
-            let (mut r, mut p): (RECT, POINT) = (zeroed(), zeroed());
-            GetWindowRect(self.window, &mut r);
-            GetCursorPos(&mut p);
-            r.top += (render::BUBBLE.3 * self.surface.scale) as i32;
-            PtInRect(&r, p) != 0
-        }
+        let mut p: POINT = unsafe { zeroed() };
+        unsafe { GetCursorPos(&mut p) };
+        let ((x, y), (w, h)) = ((p.x - self.shape.x, p.y - self.shape.y), self.shape.pixels());
+        let top = render::BUBBLE.3 as i32 * self.shape.size / 100;
+        (0..w).contains(&x) && (top..h).contains(&y)
     }
 
     fn summary(&self) -> String {
@@ -334,9 +351,12 @@ impl App {
 
     fn draw(&mut self) {
         let hovered = self.hovered();
-        let bubble = hovered || self.notice.is_some();
+        let bubble = hovered || self.movable || self.notice.is_some();
         let scene = Scene::new(self.mood, self.step, day::hm(self.today), bubble);
+        let scene = Scene { edit: self.movable, ..scene };
         let text = match &self.notice {
+            _ if self.editing.is_some() => "끌어 옮기고 휠로 크기\nEnter 완료 · Esc 취소".into(),
+            _ if self.movable => format!("끌어 옮기고 휠로 크기\n크기 {}%", self.shape.size),
             Some((text, _)) => text.clone(),
             None if hovered => self.summary(),
             None => String::new(),
@@ -344,68 +364,129 @@ impl App {
         if self.shown.as_ref().is_some_and(|(s, t)| *s == scene && *t == text) {
             return;
         }
-        let scale = self.surface.scale;
-        render::draw(&self.sheet, &scene, scale, self.surface.pixels());
+        let size = (self.surface.width, self.surface.height);
+        render::draw(&self.sheet, &scene, size, self.surface.pixels());
         if bubble {
             self.surface.text(&text);
         }
-        let (cx, cy) = self.surface.size();
         let blend = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
             BlendFlags: 0,
             SourceConstantAlpha: 255,
             AlphaFormat: AC_SRC_ALPHA as u8,
         };
-        let (size, src) = (SIZE { cx, cy }, POINT { x: 0, y: 0 });
+        let (to, from) = (POINT { x: self.shape.x, y: self.shape.y }, POINT { x: 0, y: 0 });
+        let size = SIZE { cx: size.0 as i32, cy: size.1 as i32 };
         let ok = unsafe {
             let dc = self.surface.dc;
-            UpdateLayeredWindow(self.window, null_mut(), null(), &size, dc, &src, 0, &blend, ULW_ALPHA)
+            UpdateLayeredWindow(self.window, null_mut(), &to, &size, dc, &from, 0, &blend, ULW_ALPHA)
         };
         self.shown = (ok != 0).then_some((scene, text));
     }
 
-    /// 저장된 위치로 옮긴다. 그 모니터가 없으면 주 모니터 오른쪽 아래로 간다.
-    fn place(&self) {
-        let (w, h) = self.surface.size();
-        unsafe {
-            let on_screen = |&(x, y): &(i32, i32)| {
-                let center = POINT { x: x.saturating_add(w / 2), y: y.saturating_add(h / 2) };
-                !MonitorFromPoint(center, MONITOR_DEFAULTTONULL).is_null()
-            };
-            let (x, y) = self.state.position.filter(on_screen).unwrap_or_else(|| {
-                let mut area: RECT = zeroed();
-                SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut area as *mut RECT as _, 0);
-                (area.right - w - 24, area.bottom - h)
-            });
-            SetWindowPos(self.window, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE);
+    /// 저장된 위치로 옮긴다. 정해 둔 곳이 없거나 그 모니터가 없으면 주 모니터 오른쪽 아래로 간다.
+    fn place(&mut self) {
+        let saved = self.state.position.map(|(x, y)| Shape { x, y, ..self.shape });
+        let shape = saved.filter(on_screen).unwrap_or_else(|| unsafe {
+            let mut area: RECT = zeroed();
+            SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut area as *mut RECT as _, 0);
+            let (w, h) = self.shape.pixels();
+            Shape { x: area.right - w - 24, y: area.bottom - h, ..self.shape }
+        });
+        self.reshape(shape);
+        let keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        unsafe { SetWindowPos(self.window, HWND_TOPMOST, 0, 0, 0, 0, keep) };
+    }
+
+    /// 위치나 크기를 바꾼다. 저장은 하지 않는다.
+    fn reshape(&mut self, shape: Shape) {
+        if shape.size as usize != self.surface.size {
+            let Some(surface) = Surface::new(shape) else { return };
+            self.surface = surface;
+            self.shown = None;
+        }
+        self.shape = shape;
+        if self.shown.is_some() {
+            let keep = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+            unsafe { SetWindowPos(self.window, null_mut(), shape.x, shape.y, 0, 0, keep) };
+        } else {
+            self.draw();
+        }
+    }
+
+    /// 러닝머신이 놓인 자리를 두고 크기만 바꾼다. 화면을 벗어나면 안으로 옮긴다.
+    fn resize(&mut self, percent: i32) {
+        let shape = self.shape.resized(percent);
+        self.reshape(shape.inside(monitor(&shape)));
+        if self.editing.is_none() {
+            self.save_shape();
+        }
+    }
+
+    fn save_shape(&mut self) {
+        self.state.position = Some((self.shape.x, self.shape.y));
+        self.state.size = Some(self.shape.size);
+        self.save_state();
+    }
+
+    /// 화면에서 직접 옮기고 크기를 바꿀 수 있게 한다.
+    fn edit(&mut self) {
+        self.editing = Some(self.shape);
+        self.hidden = false;
+        self.covered = false;
+        self.apply_visibility();
+        self.animate();
+    }
+
+    /// 바꾸기를 끝낸다. `keep`이 거짓이면 처음 자리와 크기로 돌아간다.
+    fn end_edit(&mut self, keep: bool) {
+        let Some(before) = self.editing.take() else { return };
+        self.drag = None;
+        if !keep {
+            self.reshape(before);
+        }
+        self.save_shape();
+        self.animate();
+    }
+
+    /// 바꾸는 동안 누른 키. 화살표는 10픽셀, Shift와 함께 누르면 1픽셀씩 옮긴다.
+    fn edit_key(&mut self, key: u16) {
+        let step = if system::key_down(VK_SHIFT) { 1 } else { 10 };
+        let (dx, dy) = match key {
+            VK_RETURN => return self.end_edit(true),
+            VK_ESCAPE => return self.end_edit(false),
+            VK_OEM_PLUS | VK_ADD => return self.resize(self.shape.size + shape::STEP),
+            VK_OEM_MINUS | VK_SUBTRACT => return self.resize(self.shape.size - shape::STEP),
+            VK_LEFT => (-step, 0),
+            VK_RIGHT => (step, 0),
+            VK_UP => (0, -step),
+            VK_DOWN => (0, step),
+            _ => return,
+        };
+        let moved = Shape { x: self.shape.x + dx, y: self.shape.y + dy, ..self.shape };
+        if on_screen(&moved) {
+            self.reshape(moved);
+        }
+    }
+
+    fn turn_wheel(&mut self, delta: i32) {
+        self.wheel += delta;
+        let steps = self.wheel / WHEEL_DELTA as i32;
+        if steps != 0 {
+            self.wheel -= steps * WHEEL_DELTA as i32;
+            self.resize(self.shape.size + steps * shape::STEP);
+        }
+    }
+
+    /// 마우스 버튼을 놓았거나 다른 창이 마우스를 가져갔을 때
+    fn drop_drag(&mut self) {
+        if self.drag.take().is_some() && self.editing.is_none() {
+            self.save_shape();
         }
     }
 
     fn save_state(&self) {
         let _ = records::replace(&self.dir.join("state.txt"), &self.state.to_text());
-    }
-
-    fn save_position(&mut self) {
-        let mut r: RECT = unsafe { zeroed() };
-        unsafe { GetWindowRect(self.window, &mut r) };
-        self.state.position = Some((r.left, r.top));
-        self.save_state();
-    }
-
-    /// 크기를 바꾼다. 러닝머신이 놓인 자리는 그대로 둔다.
-    fn set_scale(&mut self, scale: usize) {
-        let Some(surface) = Surface::new(scale) else { return };
-        let (old_w, old_h) = self.surface.size();
-        self.surface = surface;
-        self.shown = None;
-        let (w, h) = self.surface.size();
-        let mut r: RECT = unsafe { zeroed() };
-        unsafe { GetWindowRect(self.window, &mut r) };
-        self.state.position = Some((r.left + (old_w - w) / 2, r.top + old_h - h));
-        self.state.scale = Some(scale);
-        self.save_state();
-        self.place();
-        self.draw();
     }
 
     /// 진행 중인 기록을 마무리한다.
@@ -415,6 +496,25 @@ impl App {
             self.store.add(done);
         }
         let _ = self.store.save_live(&[]);
+    }
+}
+
+/// 창의 가운데가 켜져 있는 모니터 안에 있는지
+fn on_screen(shape: &Shape) -> bool {
+    let (w, h) = shape.pixels();
+    let center = POINT { x: shape.x.saturating_add(w / 2), y: shape.y.saturating_add(h / 2) };
+    unsafe { !MonitorFromPoint(center, MONITOR_DEFAULTTONULL).is_null() }
+}
+
+/// 창에서 가장 가까운 모니터의 범위
+fn monitor(shape: &Shape) -> (i32, i32, i32, i32) {
+    let (w, h) = shape.pixels();
+    let r = RECT { left: shape.x, top: shape.y, right: shape.x + w, bottom: shape.y + h };
+    unsafe {
+        let mut info: MONITORINFO = zeroed();
+        info.cbSize = size_of::<MONITORINFO>() as u32;
+        GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &mut info);
+        (info.rcMonitor.left, info.rcMonitor.top, info.rcMonitor.right, info.rcMonitor.bottom)
     }
 }
 
@@ -457,16 +557,63 @@ unsafe extern "system" fn window_proc(window: HWND, msg: u32, wp: WPARAM, lp: LP
                 a.tick();
             });
         }
-        // Ctrl+Alt를 누른 동안에는 어디를 잡아도 옮길 수 있다
-        WM_NCHITTEST => return HTCAPTION as LRESULT,
-        WM_ENTERSIZEMOVE => {
-            with_app(|a| a.moving = true);
-        }
-        WM_EXITSIZEMOVE => {
+        // 아래 마우스 메시지는 옮길 수 있는 상태에서만 온다. 평소에는 클릭이 뒤로 통과한다.
+        WM_LBUTTONDOWN => {
+            let cursor = screen_point(window, lp);
             with_app(|a| {
-                a.moving = false;
-                a.save_position();
+                if a.movable {
+                    a.drag = Some(Drag::start(a.shape, cursor));
+                    SetCapture(window);
+                }
             });
+        }
+        WM_MOUSEMOVE => {
+            let cursor = screen_point(window, lp);
+            with_app(|a| {
+                if let Some(drag) = a.drag {
+                    let shape = drag.to(cursor);
+                    if shape != a.shape {
+                        a.reshape(shape);
+                    }
+                }
+            });
+        }
+        WM_LBUTTONUP => {
+            with_app(App::drop_drag);
+            ReleaseCapture();
+        }
+        WM_CAPTURECHANGED => {
+            with_app(App::drop_drag);
+        }
+        WM_MOUSEWHEEL => {
+            with_app(|a| {
+                if a.movable && a.drag.is_none() {
+                    a.turn_wheel((wp >> 16) as i16 as i32);
+                }
+            });
+        }
+        WM_SETCURSOR => {
+            let mut p: POINT = zeroed();
+            GetCursorPos(&mut p);
+            let corner = with_app(|a| a.shape.corner((p.x, p.y))).flatten();
+            let shape = match corner {
+                Some(c) if c.right == c.bottom => IDC_SIZENWSE,
+                Some(_) => IDC_SIZENESW,
+                None => IDC_SIZEALL,
+            };
+            SetCursor(LoadCursorW(null_mut(), shape));
+            return 1;
+        }
+        WM_KEYDOWN => {
+            with_app(|a| {
+                if a.editing.is_some() {
+                    a.edit_key(wp as u16);
+                }
+            });
+        }
+        // 다른 곳을 누르면 바꾸기를 마친다
+        WM_ACTIVATE if wp as u32 & 0xFFFF == WA_INACTIVE => {
+            with_app(|a| a.end_edit(true));
         }
         WM_DISPLAYCHANGE => {
             with_app(|a| a.place());
@@ -495,27 +642,34 @@ unsafe extern "system" fn window_proc(window: HWND, msg: u32, wp: WPARAM, lp: LP
     0
 }
 
+/// 메시지에 든 창 안쪽 좌표를 화면 좌표로 바꾼다.
+unsafe fn screen_point(window: HWND, lp: LPARAM) -> (i32, i32) {
+    let mut p = POINT { x: lp as i16 as i32, y: (lp >> 16) as i16 as i32 };
+    ClientToScreen(window, &mut p);
+    (p.x, p.y)
+}
+
 fn fail(message: &str) -> ! {
     let (text, title) = (wide(message), wide("PawMill"));
     unsafe { MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), MB_ICONERROR) };
     std::process::exit(1)
 }
 
-/// 실행 옵션. 시험할 때만 쓴다: `--data 폴더`, `--exit-after 초`, `--scale 배율`
+/// 실행 옵션. 시험할 때만 쓴다: `--data 폴더`, `--exit-after 초`, `--size 퍼센트`
 struct Options {
     data: Option<PathBuf>,
     exit_after: u32,
-    scale: Option<usize>,
+    size: Option<i32>,
 }
 
 fn options() -> Options {
-    let mut o = Options { data: None, exit_after: 0, scale: None };
+    let mut o = Options { data: None, exit_after: 0, size: None };
     let mut args = std::env::args().skip(1);
     while let (Some(name), Some(value)) = (args.next(), args.next()) {
         match name.as_str() {
             "--data" => o.data = Some(value.into()),
             "--exit-after" => o.exit_after = value.parse().unwrap_or(0),
-            "--scale" => o.scale = value.parse().ok(),
+            "--size" => o.size = value.parse().ok(),
             _ => {}
         }
     }
@@ -596,9 +750,10 @@ fn main() {
         if window.is_null() {
             fail("창을 만들 수 없습니다.");
         }
-        let scale =
-            options.scale.or(state.scale).unwrap_or((GetDpiForSystem() as usize + 48) / 96).clamp(1, 3);
-        let surface = Surface::new(scale).unwrap_or_else(|| fail("그림을 표시할 수 없습니다."));
+        // 처음에는 화면 배율에 가까운 정수배로 띄운다
+        let size = options.size.or(state.size).unwrap_or((GetDpiForSystem() as i32 + 48) / 96 * 100);
+        let shape = Shape { x: 0, y: 0, size: shape::snap(size) };
+        let surface = Surface::new(shape).unwrap_or_else(|| fail("그림을 표시할 수 없습니다."));
         let mut app = App {
             window,
             dir,
@@ -623,8 +778,11 @@ fn main() {
             tray_tip: String::new(),
             hidden: false,
             covered: false,
+            shape,
             movable: false,
-            moving: false,
+            editing: None,
+            drag: None,
+            wheel: 0,
         };
         TASKBAR_CREATED.set(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()));
         if unlocked {
