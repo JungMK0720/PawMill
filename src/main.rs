@@ -41,7 +41,7 @@ use pawmill::{
 use std::{
     cell::{Cell, RefCell},
     fs, io,
-    mem::{size_of, take, zeroed},
+    mem::{replace, size_of, take, zeroed},
     path::{Path, PathBuf},
     ptr::{null, null_mut},
     time::{Duration, SystemTime},
@@ -379,7 +379,7 @@ impl App {
 
     /*
      * Fixed: 24DEC2026
-     * Purpose: 저장소를 새로 열지 않고 바뀐 기준만 넘기고, 화면 언어와 핫키도 바로 바꿈
+     * Purpose: 저장소를 새로 열지 않고 바뀐 기준만 넘기고, 화면 언어와 핫키, 모두 열기도 바로 바꿈
      * Expected Effect: Changing settings can no longer lose the session in progress, and no restart is needed
      */
     /// 설정 파일이 바뀌었으면 다시 읽고, 바뀐 기준으로 지난 기록을 다시 계산한다.
@@ -396,6 +396,10 @@ impl App {
         self.store.set_rules(rules(&self.config), now);
         if !self.set_hotkey(self.config.hotkey) && self.config.hotkey != hotkey {
             self.hotkey_notice();
+        }
+        if replace(&mut self.state.all, self.config.unlock_all) != self.config.unlock_all {
+            self.dress();
+            self.tray_icon();
         }
         if lang::set(self.config.language.resolve(system::language())) {
             self.surface.drop_font();
@@ -1019,6 +1023,7 @@ fn main() {
     let state = fs::read(dir.join("state.txt")).unwrap_or_default();
     let mut state = State::parse(&String::from_utf8_lossy(&state));
     let unlocked = state.unlock(store.count(&[], week, week, now).2);
+    state.all = config.unlock_all;
     let skin = state.skin().load();
     ui::set_colors(skin.colors);
     let friend = state.friend();

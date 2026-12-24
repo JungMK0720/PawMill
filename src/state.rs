@@ -35,6 +35,8 @@ pub struct State {
     best: i64,
     /// 열렸다고 이미 알린 것의 이름표
     seen: Vec<String>,
+    /// 잠긴 것까지 모두 고를 수 있는지. 설정의 `unlock_all`이고 여기에는 저장하지 않는다.
+    pub all: bool,
 }
 
 impl State {
@@ -88,7 +90,7 @@ impl State {
         }
         t += &format!("best_seconds = {}\nseen = {}\n", self.best, self.seen.join(" "));
         // 업데이트를 되돌리면 1.0.0이 읽는다
-        let open = FRIENDS.iter().take_while(|f| self.opened(Prize::Friend(f))).count();
+        let open = FRIENDS.iter().take_while(|f| self.reached(Prize::Friend(f))).count();
         let seen = FRIENDS.iter().take_while(|f| f.hours == 0 || self.seen.iter().any(|s| s == f.id)).count();
         t + &format!("open_friends = {open}\nseen_friends = {}\n", seen.min(open))
     }
@@ -99,7 +101,13 @@ impl State {
         Prize::first(replace(&mut self.best, best), best).is_some()
     }
 
+    /// 고를 수 있는지
     pub fn opened(&self, prize: Prize) -> bool {
+        self.all || self.reached(prize)
+    }
+
+    /// 작업시간을 채워서 열었는지
+    fn reached(&self, prize: Prize) -> bool {
         prize.seconds() <= self.best
     }
 
@@ -123,13 +131,13 @@ impl State {
     /// 지금 쓰는 내장 스킨. 모르는 이름이거나 아직 잠겨 있으면 기본 스킨이다.
     pub fn skin(&self) -> &'static Builtin {
         let chosen = self.skin.as_deref().and_then(Builtin::find);
-        chosen.filter(|s| s.hours * 3600 <= self.best).unwrap_or(&SKINS[0])
+        chosen.filter(|s| self.all || s.hours * 3600 <= self.best).unwrap_or(&SKINS[0])
     }
 
     /// 열렸지만 아직 알리지 않은 것을 먼저 열린 순서로 하나 꺼내고, 알린 것으로 적는다.
     pub fn greet(&mut self) -> Option<Prize> {
         // 처음부터 있는 것은 알리지 않는다
-        let new = Prize::all().filter(|p| p.seconds() > 0 && self.opened(*p));
+        let new = Prize::all().filter(|p| p.seconds() > 0 && self.reached(*p));
         let prize = new.filter(|p| !self.seen.iter().any(|s| s == p.id())).min_by_key(|p| p.seconds())?;
         self.seen.push(prize.id().into());
         Some(prize)
@@ -156,6 +164,7 @@ mod tests {
             skin: Some("night".into()),
             best: 31 * H + 5,
             seen: vec!["hike".into(), "rabbit".into()],
+            all: false,
         };
         assert_eq!(restart(&s).best, s.best);
         assert_eq!((restart(&s).friend().id, restart(&s).workout()), ("rabbit", Workout::Hike));
@@ -230,6 +239,22 @@ mod tests {
             ("night", "paper", "paper")
         );
         assert_eq!((chosen("blossom", 50 * H - 1), chosen("blossom", 50 * H)), ("paper", "blossom"));
+    }
+
+    /// 모두 열어도 실제로 연 것과 알림은 그대로이고, 끄면 잠긴 것을 다시 못 쓴다.
+    #[test]
+    fn opening_everything_leaves_real_progress_alone() {
+        let mut s = State::parse("character = cow\nworkout = deadlift\nskin = winter");
+        s.unlock(5 * H);
+        let real = s.to_text();
+        s.all = true;
+        assert!(Prize::all().all(|p| s.opened(p)));
+        assert_eq!((s.friend().id, s.workout(), s.skin().id), ("cow", Workout::Deadlift, "winter"));
+        assert_eq!((s.to_text(), s.next().map(Prize::id)), (real, Some("rabbit")));
+        assert_eq!((s.greet().map(Prize::id), s.greet().map(Prize::id)), (Some("hike"), None));
+        assert!(!restart(&s).all);
+        s.all = false;
+        assert_eq!((s.friend().id, s.workout(), s.skin().id), ("dog", Workout::Treadmill, "paper"));
     }
 
     /// 1.0.0에서 올라오면 동물은 그대로 있고 다시 알리지 않는다. 새로 생긴 운동만 알린다.
