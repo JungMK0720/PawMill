@@ -6,7 +6,12 @@
  * 색은 0xAARRGGBB이고, 반투명한 곳은 알파를 곱해 둔 색이다.
  */
 
-use crate::{lang, tr, tracker::Mood, trf};
+use crate::{
+    lang::{self, Lang},
+    tr,
+    tracker::Mood,
+    trf,
+};
 
 /// 확대하기 전 그림 크기
 pub const W: usize = 152;
@@ -33,7 +38,7 @@ impl Sheet {
         let rgba = info.color_type == png::ColorType::Rgba && info.bit_depth == png::BitDepth::Eight;
         if (info.width, info.height) != ((FRAME * FRAMES) as u32, FRAME as u32) || !rgba {
             let w = FRAME * FRAMES;
-            return Err(trf!("{w}x{FRAME} 8비트 RGBA PNG가 아닙니다", "Not a {w}x{FRAME} 8-bit RGBA PNG"));
+            return Err(trf!("{}x{} 8비트 RGBA PNG가 아닙니다", "Not a {}x{} 8-bit RGBA PNG", w, FRAME));
         }
         let mut buf = vec![0; reader.output_buffer_size()];
         reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
@@ -99,7 +104,7 @@ pub struct Scene {
     pub bubble: bool,
     /// 위치와 크기를 바꿀 수 있다는 표시
     pub edit: bool,
-    pub english: bool,
+    pub lang: Lang,
 }
 
 impl Scene {
@@ -110,7 +115,7 @@ impl Scene {
             Mood::Sit => (6, 0),
             Mood::Sleep => (7, 0),
         };
-        Scene { frame, belt, time, bubble, edit: false, english: lang::english() }
+        Scene { frame, belt, time, bubble, edit: false, lang: lang::now() }
     }
 }
 
@@ -210,11 +215,11 @@ pub fn draw(sheet: &Sheet, scene: &Scene, (w, h): (usize, usize), out: &mut [u32
     c.frame(6, FLOOR + 8, 146, H, LINE, 0xFF5B_6578);
     c.rect(7, FLOOR + 9, 145, FLOOR + 11, 0xFF8A_94A6);
     let digits = scene.time.bytes().map(|b| if b == b':' { 4 } else { 12 }).sum::<usize>() - 2;
-    let label = if scene.english { 34 } else { 22 };
+    let label = if scene.lang == Lang::Korean { 22 } else { 34 };
     let x = (W - (label + digits)) / 2;
     c.frame(x - 6, FLOOR + 12, x + label + digits + 6, H - 2, LINE, 0xFF16_2420);
     let (green, soft) = (0xFF9C_F0A8, 0xFF6F_B87C);
-    if scene.english {
+    if scene.lang != Lang::Korean {
         for (i, letter) in TODAY.iter().enumerate() {
             c.glyph(x + i * 6, FLOOR + 18, letter, 1, soft);
         }
@@ -370,7 +375,10 @@ mod tests {
         let mut all = vec![0u8; w * moods.len() * h * 4];
         for (n, (mood, step, time, bubble)) in moods.into_iter().enumerate() {
             let mut out = vec![0u32; w * h];
-            let scene = Scene { english: n >= 2, ..Scene::new(mood, step, time.into(), bubble) };
+            let scene = Scene {
+                lang: if n < 2 { Lang::Korean } else { Lang::English },
+                ..Scene::new(mood, step, time.into(), bubble)
+            };
             draw(&sheet, &scene, (w, h), &mut out);
             assert!(out.iter().all(|p| matches!(p >> 24, 0 | 255)));
             for (i, p) in out.iter().enumerate() {

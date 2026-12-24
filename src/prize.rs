@@ -6,7 +6,8 @@
 
 use crate::{
     friends::{Friend, FRIENDS},
-    tr, trf,
+    lang::{self, Lang},
+    trf,
     workout::Workout,
 };
 
@@ -55,13 +56,12 @@ impl Prize {
     pub fn greeting(self) -> String {
         let name = self.name();
         match self {
-            Prize::Friend(_) => trf!(
-                "{name}{} 왔어요!\n도감에서 만나보세요",
-                "New friend: {name}{}\nMeet it in Friends",
-                tr!(subject(name), "")
-            ),
+            Prize::Friend(_) => {
+                let name = format!("{name}{}", if lang::now() == Lang::Korean { subject(name) } else { "" });
+                trf!("{} 왔어요!\n도감에서 만나보세요", "New friend: {}\nMeet it in Friends", name)
+            }
             Prize::Workout(_) => {
-                trf!("새 운동: {name}\n도감에서 골라 보세요", "New workout: {name}\nPick it in Friends")
+                trf!("새 운동: {}\n도감에서 골라 보세요", "New workout: {}\nPick it in Friends", name)
             }
         }
     }
