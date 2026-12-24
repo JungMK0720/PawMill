@@ -380,7 +380,9 @@ impl Dex {
                 _ if !open => {
                     trf!("앞으로 {}", "{} to go", day::hm(prize.seconds() - self.shown.total + 59))
                 }
-                Prize::Friend(f) => trf!("제작 {}", "Art by {}", f.author),
+                Prize::Friend(Friend { author, .. }) | Prize::Skin(Builtin { author, .. }) => {
+                    trf!("제작 {}", "Art by {}", author)
+                }
                 Prize::Workout(w) if !self.friend().can(*w) => tr!("아직 그림이 없어요", "No art yet").into(),
                 _ if prize.seconds() == 0 => tr!("처음부터", "From the start").into(),
                 _ => trf!("{}시간에 열림", "Unlocked at {}h", prize.seconds() / 3600),

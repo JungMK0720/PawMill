@@ -7,7 +7,7 @@
  * 실행되는 것은 담을 수 없고, 빠지거나 틀린 값은 그 값만 기본 스킨을 쓴다.
  */
 
-use crate::{lang, render::Paint, tr};
+use crate::{lang, render::Paint};
 use std::{
     fs::{self, File},
     io::Read,
@@ -309,30 +309,42 @@ pub fn ink_on(bubble: u32) -> u32 {
 pub struct Builtin {
     /// `state.txt`와 스킨 폴더에서 쓰는 이름표
     pub id: &'static str,
+    /// 한국어와 영어 이름
+    names: (&'static str, &'static str),
     /// 해금에 필요한 누적 작업시간
     pub hours: i64,
+    pub author: &'static str,
     text: &'static str,
     /// 알림창 그림. 없으면 강아지가 나온다.
     pub picture: Option<&'static [u8]>,
 }
 
 macro_rules! skin {
-    ($id:literal, $hours:literal, $picture:expr) => {
+    ($id:literal, $ko:literal, $en:literal, $hours:literal, $author:literal) => {
+        skin!(@ $id, $ko, $en, $hours, $author, None)
+    };
+    ($id:literal, $ko:literal, $en:literal, $hours:literal, $author:literal, dialog) => {
+        skin!(@ $id, $ko, $en, $hours, $author, Some(include_bytes!(concat!("../art/skins/", $id, "/dialog.png"))))
+    };
+    (@ $id:literal, $ko:literal, $en:literal, $hours:literal, $author:literal, $picture:expr) => {
         Builtin {
             id: $id,
+            names: ($ko, $en),
             hours: $hours,
+            author: $author,
             text: include_str!(concat!("../art/skins/", $id, "/skin.txt")),
             picture: $picture,
         }
     };
 }
 
-/// 열리는 순서대로 적는다. 첫 번째가 기본이다.
+/// 열리는 순서대로 적는다. 첫 번째가 기본이다. 한 줄은 (이름표, 한국어 이름, 영어 이름, 해금 시간, 제작자)다.
+/// 알림창 그림 `dialog.png`도 있으면 끝에 `dialog`를 붙인다.
 pub static SKINS: &[Builtin] = &[
-    skin!("paper", 0, None),
-    skin!("night", 0, Some(include_bytes!("../art/skins/night/dialog.png"))),
-    skin!("blossom", 50, Some(include_bytes!("../art/skins/blossom/dialog.png"))),
-    skin!("winter", 200, Some(include_bytes!("../art/skins/winter/dialog.png"))),
+    skin!("paper", "기본", "Classic", 0, "Jung Minkyu"),
+    skin!("night", "밤", "Night", 0, "Jung Minkyu", dialog),
+    skin!("blossom", "벚꽃", "Blossom", 50, "Jung Minkyu", dialog),
+    skin!("winter", "겨울", "Winter", 200, "Jung Minkyu", dialog),
 ];
 
 impl Builtin {
@@ -341,12 +353,7 @@ impl Builtin {
     }
 
     pub fn name(&self) -> &'static str {
-        match self.id {
-            "night" => tr!("밤", "Night"),
-            "blossom" => tr!("벚꽃", "Blossom"),
-            "winter" => tr!("겨울", "Winter"),
-            _ => tr!("기본", "Classic"),
-        }
+        lang::pick(self.names.0, self.names.1)
     }
 
     pub fn load(&self) -> Skin {
@@ -374,23 +381,32 @@ mod tests {
 
     #[test]
     fn every_builtin_is_complete_and_readable() {
-        for s in SKINS {
+        for (i, s) in SKINS.iter().enumerate() {
+            let id = s.id;
+            assert!(
+                SKINS[..i].iter().all(|o| o.id != id && o.hours <= s.hours),
+                "{id}: 이름표가 겹치거나 해금 순서가 틀림 / duplicate id or wrong order"
+            );
             let keys: Vec<_> = entries(s.text).collect();
-            for (key, value) in &keys {
+            let given = |key: &str| keys.iter().find(|k| k.0 == key).map(|k| k.1);
+            assert!(
+                !s.author.is_empty()
+                    && (given("name"), given("name_en")) == (Some(s.names.0), Some(s.names.1)),
+                "{id}: 이름이 skin.txt와 다르거나 비었음 / names differ from skin.txt or are empty"
+            );
+            for (key, value) in keys.iter().filter(|k| !k.0.starts_with("name")) {
                 let known = KEYS.iter().any(|k| k.0 == *key) || gear(&mut Paint::default(), key).is_some();
-                assert!(
-                    key.starts_with("name") || known && hex(value).is_some(),
-                    "{}: {key} = {value}",
-                    s.id
-                );
+                assert!(known && hex(value).is_some(), "{id}: 모르는 줄 / unknown line: {key} = {value}");
             }
-            let given = |key: &str| keys.iter().any(|k| k.0 == key);
-            assert!(KEYS[..6].iter().all(|k| given(k.0)) && given("name") && given("name_en"), "{}", s.id);
+            for (key, _) in &KEYS[..6] {
+                assert!(given(key).is_some(), "{id}: 색이 빠짐 / missing color: {key}");
+            }
             let c = s.load().colors;
-            assert!(c.readable(), "{}", s.id);
+            assert!(c.readable(), "{id}: 글자가 잘 안 보임 / hard to read");
             if let Some(png) = s.picture {
-                let (pixels, w) = picture(png).unwrap();
-                assert!(w <= 104 && pixels.len() / w <= 104, "{}", s.id);
+                let (pixels, w) = picture(png).expect(id);
+                let h = pixels.len() / w;
+                assert!(w <= 104 && h <= 104, "{id}: 그림이 큼 / picture too big: {w}x{h}, 104x104 at most");
             }
             // 기본 스킨의 흐린 글자는 1.0.0의 색 그대로라 4.5:1에 조금 못 미친다
             for color in [Faint, Accent, Problem].into_iter().filter(|_| s.id != "paper") {

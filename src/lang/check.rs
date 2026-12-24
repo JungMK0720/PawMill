@@ -104,7 +104,7 @@ fn tokens(code: &str) -> Vec<(usize, Token)> {
     out
 }
 
-/// `tr!`, `trf!`, `friend!`에 적힌 영어 문구와 줄 번호. 그 자리에 문구가 없으면 `Err`다.
+/// `tr!`, `trf!`, `friend!`, `skin!`에 적힌 영어 문구와 줄 번호. 그 자리에 문구가 없으면 `Err`다.
 fn english(code: &str) -> Vec<(usize, Result<String, String>)> {
     let tokens = tokens(code);
     let mut found = vec![];
@@ -113,7 +113,7 @@ fn english(code: &str) -> Vec<(usize, Result<String, String>)> {
         let skip = match name.as_str() {
             "tr" | "trf" => 1,
             // 이름표, 한국어 이름, 영어 이름
-            "friend" => 2,
+            "friend" | "skin" => 2,
             _ => continue,
         };
         let next = |n: usize| tokens.get(i + n).map(|t| &t.1);
