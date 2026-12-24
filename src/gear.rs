@@ -7,7 +7,7 @@
  */
 
 use crate::{
-    render::{Canvas, Paint, FLOOR, LINE},
+    render::{Canvas, Paint, FLOOR, LINE, W},
     workout::Workout,
 };
 
@@ -87,6 +87,11 @@ fn tubes(c: &mut Canvas, tubes: &[(Point, Point)], t: i32, color: u32) {
     }
 }
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 7초마다 화면 한가운데의 나무가 한순간에 사라지던 것을 고침
+ * Expected Effect: Trees and grass scroll past smoothly and the scene repeats without a jump
+ */
 fn hike(c: &mut Canvas, p: &Paint, phase: i32, rest: bool) {
     // 땅의 높이. 걸을 때는 3칸에 1칸씩 오른다.
     let ground = |x: i32| if rest { FLOOR } else { FLOOR + 6 - x / 3 };
@@ -102,9 +107,8 @@ fn hike(c: &mut Canvas, p: &Paint, phase: i32, rest: bool) {
             c.rect(x, top + 2, x + 1, tip, p.light);
         }
     }
-    for i in 0..2 {
-        // 걸으면 비탈을 따라 뒤로 간다
-        let x = if rest { [126, -40][i as usize] } else { 170 + i * 84 - phase * 3 };
+    // 걸으면 비탈을 따라 뒤로 간다. 왼쪽으로 다 나간 나무는 오른쪽에서 다시 들어온다.
+    for x in (if rest { 126 } else { 54 - phase * 3 % 72 }..166).step_by(72) {
         pine(c, p, x, ground(x) + 2);
     }
     for x in 2..150 {
@@ -116,14 +120,18 @@ fn hike(c: &mut Canvas, p: &Paint, phase: i32, rest: bool) {
         }
     }
     // 풀과 돌
-    for i in 0..8 {
-        let x = i * 21 + 21 - if rest { 0 } else { phase * 3 % 21 };
+    for i in 0..7 {
+        let x = i * 24 + 24 - if rest { 0 } else { phase * 3 % 24 };
         if (5..146).contains(&x) {
             let y = ground(x);
             c.rect(x, y - 2, x + 1, y + 1, LINE);
             c.rect(x + 2, y - 3, x + 3, y + 1, LINE);
             c.rect(x + 5, (y + 7).min(FLOOR + 6), x + 8, (y + 9).min(FLOOR + 8), p.dark);
         }
+    }
+    // 테두리 밖으로 나온 나무와 돌은 지운다
+    for (left, right) in [(0, 2), (150, W as i32)] {
+        c.rect(left, 0, right, FLOOR + 9, 0);
     }
 }
 
@@ -238,7 +246,7 @@ fn deadlift(c: &mut Canvas, p: &Paint, y: i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::render::{draw, guide, Scene, Sheet, H, W};
+    use crate::render::{draw, guide, Scene, Sheet, H};
     use crate::tracker::Mood;
 
     /// 기구를 고치면 `cargo run --example guide`로 밑그림도 새로 만들어야 한다.
