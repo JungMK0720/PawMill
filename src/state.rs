@@ -10,13 +10,14 @@ use crate::{
     friends::{Friend, FRIENDS},
     prize::Prize,
     shape,
+    skin::{Builtin, SKINS},
     workout::Workout,
 };
 use std::mem::replace;
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 배율 대신 퍼센트 크기를 저장하고, 열린 동물 수 대신 가장 길었던 누적 시간을 기억해 동물과 운동을 함께 엶
+ * Purpose: 배율 대신 퍼센트 크기를 저장하고, 열린 동물 수 대신 가장 길었던 누적 시간을 기억해 동물과 운동을 함께 엶. 고른 스킨도 기억함
  * Expected Effect: Anything unlocked stays unlocked even after records are erased, and new kinds of unlocks need no new counters
  */
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -28,6 +29,8 @@ pub struct State {
     pub character: Option<String>,
     /// 지금 하는 운동의 이름표 (`treadmill`, `hike` 등)
     pub workout: Option<String>,
+    /// 고른 스킨의 이름표 (`paper`, `night` 등)
+    pub skin: Option<String>,
     /// 가장 길었던 누적 작업시간(초). 기록이 줄어도 줄지 않는다.
     best: i64,
     /// 열렸다고 이미 알린 것의 이름표
@@ -53,6 +56,7 @@ impl State {
                 "size" => s.size = value.parse().ok().map(shape::snap),
                 "character" => s.character = Some(value.to_string()),
                 "workout" => s.workout = Some(value.to_string()),
+                "skin" => s.skin = Some(value.to_string()),
                 "best_seconds" => s.best = s.best.max(value.parse().unwrap_or(0)),
                 "seen" => s.seen.extend(value.split_whitespace().map(String::from)),
                 "open_friends" => {
@@ -76,7 +80,8 @@ impl State {
         if let Some(n) = self.size {
             t += &format!("size = {n}\n");
         }
-        for (key, id) in [("character", &self.character), ("workout", &self.workout)] {
+        let chosen = [("character", &self.character), ("workout", &self.workout), ("skin", &self.skin)];
+        for (key, id) in chosen {
             if let Some(id) = id {
                 t += &format!("{key} = {id}\n");
             }
@@ -115,6 +120,12 @@ impl State {
         chosen.filter(|&w| self.opened(Prize::Workout(w))).unwrap_or_default()
     }
 
+    /// 지금 쓰는 내장 스킨. 모르는 이름이거나 아직 잠겨 있으면 기본 스킨이다.
+    pub fn skin(&self) -> &'static Builtin {
+        let chosen = self.skin.as_deref().and_then(Builtin::find);
+        chosen.filter(|s| s.hours * 3600 <= self.best).unwrap_or(&SKINS[0])
+    }
+
     /// 열렸지만 아직 알리지 않은 것을 먼저 열린 순서로 하나 꺼내고, 알린 것으로 적는다.
     pub fn greet(&mut self) -> Option<Prize> {
         // 처음부터 있는 것은 알리지 않는다
@@ -142,11 +153,13 @@ mod tests {
             size: Some(225),
             character: Some("rabbit".into()),
             workout: Some("hike".into()),
+            skin: Some("night".into()),
             best: 31 * H + 5,
             seen: vec!["hike".into(), "rabbit".into()],
         };
         assert_eq!(restart(&s).best, s.best);
         assert_eq!((restart(&s).friend().id, restart(&s).workout()), ("rabbit", Workout::Hike));
+        assert_eq!(restart(&s).skin().id, "night");
         assert_eq!(restart(&restart(&s)), restart(&s));
         let empty = State::parse("position = a b\nsize = 큼\n???");
         assert_eq!(empty, State::default());
@@ -203,6 +216,20 @@ mod tests {
         assert_eq!(chosen("rabbit", "hike", 10 * H), ("rabbit", Workout::Hike));
         assert_eq!(chosen("rabbit", "hike", 5 * H - 1), ("dog", Workout::Treadmill));
         assert_eq!(chosen("unicorn", "swim", 9999 * H), ("dog", Workout::Treadmill));
+    }
+
+    #[test]
+    fn locked_or_unknown_skins_fall_back() {
+        let chosen = |skin: &str, total| {
+            let mut s = State::parse(&format!("skin = {skin}"));
+            s.unlock(total);
+            s.skin().id
+        };
+        assert_eq!(
+            (chosen("night", 0), chosen("", 0), chosen("swim", 9999 * H)),
+            ("night", "paper", "paper")
+        );
+        assert_eq!((chosen("blossom", 50 * H - 1), chosen("blossom", 50 * H)), ("paper", "blossom"));
     }
 
     /// 1.0.0에서 올라오면 동물은 그대로 있고 다시 알리지 않는다. 새로 생긴 운동만 알린다.

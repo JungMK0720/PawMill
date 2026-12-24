@@ -1,0 +1,24 @@
+name = 밤
+name_en = Night
+
+back = #1B2036
+ink = #E8E9F3
+faint = #A7ACC8
+accent = #5CC8BE
+paper = #262C47
+line = #434B6E
+side = #151A2D
+
+gear_metal = #6F7A99
+gear_light = #9AA5C4
+gear_dark = #454E6B
+gear_point = #FFB86B
+gear_belt = #1F2436
+gear_shine = #39415A
+gear_mark = #5E6888
+gear_screen = #0E1524
+gear_digit = #9CE8F0
+gear_label = #6FA9BC
+gear_leaf = #2F6E62
+gear_grass = #4E8768
+gear_soil = #6B5A5E

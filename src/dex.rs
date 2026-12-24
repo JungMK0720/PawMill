@@ -8,7 +8,7 @@ use crate::{
     ui::{self, Area, LINE, PAPER},
     with_app,
 };
-use pawmill::{day, friends::FRIENDS, prize::Prize, tr, trf};
+use pawmill::{day, friends::FRIENDS, prize::Prize, skin::Color, tr, trf};
 use std::{cell::RefCell, ptr::null};
 use windows_sys::Win32::{
     Foundation::*,
@@ -23,7 +23,7 @@ const CARD: (i32, i32) = (176, 200);
 /// 카드 안에서 그림이 놓이는 크기
 const PICTURE: (i32, i32) = (160, 138);
 
-const LOCKED: COLORREF = ui::rgb(0xF7, 0xF0, 0xE4);
+const LOCKED: Color = Color::Side;
 const SHADOW: u32 = 0xFFCF_C2B4;
 
 /// 화면에 보이는 값

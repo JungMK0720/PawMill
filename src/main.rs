@@ -976,6 +976,7 @@ fn main() {
     let state = fs::read(dir.join("state.txt")).unwrap_or_default();
     let mut state = State::parse(&String::from_utf8_lossy(&state));
     let unlocked = state.unlock(store.count(&[], week, week, now).2);
+    ui::set_colors(state.skin().load().colors);
     let friend = state.friend();
     state.character = Some(friend.id.into());
     let sheet = match preview {

@@ -16,6 +16,7 @@ use crate::{
 use pawmill::{
     day,
     records::{clip, total_in, Span},
+    skin::Color,
     sync::Status,
     tr, trf,
 };
@@ -38,9 +39,9 @@ const DAY: i64 = 86_400;
 const WEEK: i64 = 7 * DAY;
 
 /// 오늘이 아닌 날의 막대
-const BAR: COLORREF = ui::rgb(0xBB, 0xAA, 0x9A);
+const BAR: Color = Color::Bar;
 /// 시간대별 칸의 바탕. 꼭대기가 60분이다.
-const TRACK: COLORREF = ui::rgb(0xF4, 0xEC, 0xDF);
+const TRACK: Color = Color::Track;
 
 // 컨트롤 번호
 const PREV: i32 = 101;

@@ -16,6 +16,7 @@ pub mod release;
 pub mod render;
 pub mod rules;
 pub mod shape;
+pub mod skin;
 pub mod state;
 pub mod sync;
 pub mod tracker;
