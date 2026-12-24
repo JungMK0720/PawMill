@@ -1,11 +1,15 @@
 //! 앱이 스스로 기억하는 값. 사용자가 고치는 설정(`rules`)과 달리 `state.txt`에 저장한다.
 
-use crate::friends::{self, Friend, FRIENDS};
+use crate::{
+    friends::{self, Friend, FRIENDS},
+    shape,
+};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
     pub position: Option<(i32, i32)>,
-    pub scale: Option<usize>,
+    /// 창 크기(퍼센트)
+    pub size: Option<i32>,
     /// 지금 달리는 동물의 이름표 (`dog`, `rabbit` 등)
     pub character: Option<String>,
     /// 지금까지 열린 동물 수. 기록이 줄어도 줄지 않는다.
@@ -25,7 +29,7 @@ impl State {
                     s.position =
                         value.split_once(' ').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)))
                 }
-                "scale" => s.scale = value.parse().ok().filter(|n| (1..=3).contains(n)),
+                "size" => s.size = value.parse().ok().map(shape::snap),
                 "character" => s.character = Some(value.to_string()),
                 "open_friends" => s.open_friends = count(value),
                 "seen_friends" => s.seen_friends = count(value),
@@ -40,8 +44,8 @@ impl State {
         if let Some((x, y)) = self.position {
             t += &format!("position = {x} {y}\n");
         }
-        if let Some(n) = self.scale {
-            t += &format!("scale = {n}\n");
+        if let Some(n) = self.size {
+            t += &format!("size = {n}\n");
         }
         if let Some(c) = &self.character {
             t += &format!("character = {c}\n");
@@ -88,13 +92,15 @@ mod tests {
     fn round_trip_and_bad_values() {
         let s = State {
             position: Some((-1200, 40)),
-            scale: Some(2),
+            size: Some(225),
             character: Some("rabbit".into()),
             open_friends: 4,
             seen_friends: 3,
         };
         assert_eq!(restart(&s), s);
-        assert_eq!(State::parse("position = a b\nscale = 9\n???"), State::default());
+        assert_eq!(State::parse("position = a b\nsize = 큼\n???"), State::default());
+        // 범위를 벗어난 크기는 가까운 값으로 바꾼다
+        assert_eq!(State::parse("size = 9000").size, Some(shape::MAX));
     }
 
     #[test]
