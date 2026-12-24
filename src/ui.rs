@@ -9,7 +9,7 @@
 // 도감, 통계, 설정 창이 완성되면 지운다
 #![allow(dead_code)]
 
-use crate::system::wide;
+use crate::{system::wide, with_app};
 use pawmill::lang;
 use std::{
     mem::zeroed,
@@ -361,8 +361,8 @@ impl Painter {
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 배율이 다른 모니터로 옮기면 창과 컨트롤 크기를 맞추고, 다른 앱에 다녀와도 초점을 되돌림
- * Expected Effect: Windows look the same on every monitor, and keyboard users never lose their place
+ * Purpose: 배율이 다른 모니터로 옮기면 창과 컨트롤 크기를 맞추고, 다른 앱에 다녀와도 초점을 되돌리고, 닫으면 메모리를 돌려줌
+ * Expected Effect: Windows look the same on every monitor, keyboard users never lose their place, and closed windows leave no memory behind
  */
 /// 창마다 같은 처리. 직접 처리하지 않은 메시지를 넘긴다.
 pub fn default(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -413,6 +413,7 @@ pub fn default(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             WM_NCDESTROY => {
                 RemovePropW(window, focus);
                 drop_font(window);
+                with_app(|a| a.used = true);
             }
             _ => {}
         }
