@@ -574,6 +574,20 @@ mod tests {
         assert!(seen.windows(2).all(|s| s[0].abs_diff(s[1]) < 100), "{seen:?}");
     }
 
+    /// 풍경의 양쪽 끝에는 테두리가 없다. 나무가 드나들 때 잎 조각이나 점만 공중에 떠 있으면 안 된다.
+    #[test]
+    fn no_leaf_scraps_at_the_edge() {
+        let p = Paint::default();
+        for step in 0..24 {
+            let mut c = Canvas(vec![0; W * H]);
+            gear::draw(&mut c, &p, Workout::Hike, motion(Workout::Hike, true, step).1, false);
+            let leaves =
+                |x: std::ops::Range<usize>| c.0.chunks(W).any(|row| row[x.clone()].contains(&p.leaf));
+            assert!(!leaves(2..8) || leaves(8..14), "{step}");
+            assert!(!c.0.chunks(W).any(|row| row[148..150] == [0, LINE]), "{step}");
+        }
+    }
+
     /// 모든 상태를 그려 `target/scenes.png`로 저장한다. 눈으로 확인할 때 쓴다.
     #[test]
     fn draws_every_mood() {

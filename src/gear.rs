@@ -94,7 +94,7 @@ fn tubes(c: &mut Canvas, tubes: &[(Point, Point)], t: i32, color: u32) {
 
 /*
  * Fixed: 25DEC2026
- * Purpose: 7초마다 화면 한가운데의 나무가 한순간에 사라지던 것을 고치고, 땅을 두 배 빠르게 흘려 발걸음에 맞춤
+ * Purpose: 7초마다 화면 한가운데의 나무가 한순간에 사라지던 것을 고치고, 땅을 두 배 빠르게 흘려 발걸음에 맞춤. 왼쪽 끝에 잎 조각만 남지 않게 함
  * Expected Effect: Trees and grass scroll past smoothly and the feet no longer slide on the slope
  */
 fn hike(c: &mut Canvas, p: &Paint, phase: i32, rest: bool) {
@@ -113,7 +113,8 @@ fn hike(c: &mut Canvas, p: &Paint, phase: i32, rest: bool) {
         }
     }
     // 걸으면 비탈을 따라 뒤로 간다. 왼쪽으로 다 나간 나무는 오른쪽에서 다시 들어온다.
-    for x in (if rest { 126 } else { 54 - phase * 6 % 72 }..166).step_by(72) {
+    // 잎 끝만 남으면 얼룩처럼 보여서 그리지 않는다.
+    for x in (if rest { 126 } else { 54 - phase * 6 % 72 }..166).step_by(72).filter(|&x| x > -4) {
         pine(c, p, x, ground(x) + 2);
     }
     for x in 2..150 {
@@ -140,11 +141,19 @@ fn hike(c: &mut Canvas, p: &Paint, phase: i32, rest: bool) {
     }
 }
 
+/*
+ * Fixed: 25DEC2026
+ * Purpose: 나무가 오른쪽에서 들어올 때 창 끝에 테두리만 한 칸 걸려 점처럼 보이던 것을 그리지 않게 함
+ * Expected Effect: No stray dots at the right edge while a tree scrolls in
+ */
 fn pine(c: &mut Canvas, p: &Paint, x: i32, y: i32) {
     c.frame(x - 2, y - 8, x + 3, y, LINE, p.soil);
     for (top, half, rows) in [(18, 13, 11), (27, 10, 11), (35, 7, 11)] {
         for row in 0..rows {
             let w = half * (row + 2) / (rows + 1);
+            if x - w >= 149 {
+                continue;
+            }
             let y = y - top + row;
             c.rect(x - w, y, x + w + 1, y + 1, LINE);
             if row < rows - 1 {

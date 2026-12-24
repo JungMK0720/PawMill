@@ -47,18 +47,18 @@ macro_rules! friend {
 /// 해금되는 순서대로 적는다. 한 줄은 (이름표, 한국어 이름, 영어 이름, 해금 시간, 제작자)다.
 /// 운동하는 그림 `workouts.png`도 있으면 끝에 `workouts`를 붙인다.
 pub static FRIENDS: &[Friend] = &[
-    friend!("dog", "강아지", "Dog", 0, "Jung Minkyu"),
-    friend!("rabbit", "토끼", "Rabbit", 10, "Jung Minkyu"),
-    friend!("pig", "돼지", "Pig", 30, "Jung Minkyu"),
-    friend!("chicken", "닭", "Chicken", 100, "Jung Minkyu"),
-    friend!("cow", "소", "Cow", 300, "Jung Minkyu"),
-    friend!("sheep", "양", "Sheep", 500, "Jung Minkyu"),
-    friend!("horse", "말", "Horse", 750, "Jung Minkyu"),
-    friend!("monkey", "원숭이", "Monkey", 1000, "Jung Minkyu"),
-    friend!("rat", "쥐", "Rat", 1500, "Jung Minkyu"),
-    friend!("snake", "뱀", "Snake", 2000, "Jung Minkyu"),
-    friend!("tiger", "호랑이", "Tiger", 2500, "Jung Minkyu"),
-    friend!("dragon", "용", "Dragon", 3000, "Jung Minkyu"),
+    friend!("dog", "강아지", "Dog", 0, "Jung Minkyu", workouts),
+    friend!("rabbit", "토끼", "Rabbit", 10, "Jung Minkyu", workouts),
+    friend!("pig", "돼지", "Pig", 30, "Jung Minkyu", workouts),
+    friend!("chicken", "닭", "Chicken", 100, "Jung Minkyu", workouts),
+    friend!("cow", "소", "Cow", 300, "Jung Minkyu", workouts),
+    friend!("sheep", "양", "Sheep", 500, "Jung Minkyu", workouts),
+    friend!("horse", "말", "Horse", 750, "Jung Minkyu", workouts),
+    friend!("monkey", "원숭이", "Monkey", 1000, "Jung Minkyu", workouts),
+    friend!("rat", "쥐", "Rat", 1500, "Jung Minkyu", workouts),
+    friend!("snake", "뱀", "Snake", 2000, "Jung Minkyu", workouts),
+    friend!("tiger", "호랑이", "Tiger", 2500, "Jung Minkyu", workouts),
+    friend!("dragon", "용", "Dragon", 3000, "Jung Minkyu", workouts),
 ];
 
 impl Friend {

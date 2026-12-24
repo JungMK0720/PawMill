@@ -143,18 +143,35 @@ fn tab_area(i: usize) -> Area {
     (24 + i as i32 * 132, 12, 124, 32)
 }
 
-/// 이 동물이 운동하는 모습. 말풍선 자리와 시간판은 잘라 낸다.
+/// 운동 카드에 보이는 높이. 말풍선 자리와 시간판은 잘라 낸다.
+const CROP: (usize, usize) = (30, 168);
+
+/// 운동 카드에 보여줄 순간
+fn pose(workout: Workout) -> usize {
+    match workout {
+        // 더 올라가면 머리가 `CROP` 위로 나간다
+        Workout::PullUp => 3,
+        // 다 들었을 때가 알아보기 쉽다
+        Workout::Deadlift => 6,
+        _ => 0,
+    }
+}
+
+/*
+ * Fixed: 25DEC2026
+ * Purpose: 턱걸이 카드에서 동물의 머리가 잘리던 것을 고침
+ * Expected Effect: Every workout card shows the whole animal
+ */
+/// 이 동물이 운동하는 모습
 fn exercise(window: HWND, friend: &Friend, workout: Workout) -> Result<(Vec<u32>, usize), String> {
-    // 들어 올리는 운동은 다 올렸을 때가 알아보기 쉽다
-    let step = if matches!(workout, Workout::PullUp | Workout::Deadlift) { 6 } else { 0 };
-    let scene = Scene::new(workout, Mood::Run, step, String::new(), false);
+    let scene = Scene::new(workout, Mood::Run, pose(workout), String::new(), false);
     let size = |n: usize| ui::px(window, n as i32) as usize;
     let (w, h) = (size(render::W), size(render::H));
     let paint = with_app(|a| a.paint).unwrap_or_default();
     let mut out = vec![0; w * h];
     render::draw(&friend.sheet(workout)?, &scene, &paint, (w, h), &mut out);
-    out.truncate(w * size(168));
-    out.drain(..w * size(30));
+    out.truncate(w * size(CROP.1));
+    out.drain(..w * size(CROP.0));
     Ok((out, w))
 }
 
@@ -556,6 +573,27 @@ mod tests {
         assert_eq!((go(card(1), VK_NEXT), go(card(2), VK_NEXT)), (card(7), card(5)));
         assert_eq!((go(card(7), VK_PRIOR), go(card(5), VK_PRIOR)), (card(1), card(2)));
         assert_eq!((go(card(4), VK_HOME), go(card(4), VK_END)), (card(0), card(7)));
+    }
+
+    /// 귀나 뿔이 긴 동물도 운동 카드에서 머리가 잘리면 안 된다.
+    #[test]
+    fn workout_cards_show_the_whole_animal() {
+        for workout in Workout::ALL {
+            let scene = Scene::new(workout, Mood::Run, pose(workout), String::new(), false);
+            for friend in FRIENDS.iter().filter(|f| f.can(workout)) {
+                let mut out = vec![0; render::W * render::H];
+                let size = (render::W, render::H);
+                render::draw(
+                    &friend.sheet(workout).unwrap(),
+                    &scene,
+                    &render::Paint::default(),
+                    size,
+                    &mut out,
+                );
+                let cut = out[..render::W * CROP.0].iter().any(|&p| p != 0);
+                assert!(!cut, "{} {}: 카드에서 머리가 잘림 / cut off in the card", friend.id, workout.id());
+            }
+        }
     }
 
     #[test]
