@@ -498,7 +498,7 @@ fn erase(window: HWND) {
             "\nIt will also be deleted on your other synced PCs."
         );
     }
-    text += tr!("\n이미 열린 동물은 그대로 남습니다.", "\nFriends you've already unlocked will stay.");
+    text += tr!("\n도감은 그대로 남습니다.", "\nYour collection will stay as it is.");
     if !dialog::confirm(window, &text, tr!("지우기", "Delete")) {
         return;
     }

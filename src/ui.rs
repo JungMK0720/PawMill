@@ -795,15 +795,20 @@ impl Painter {
 
     /// 모서리를 깎은 상자. 두께가 고르도록 실제 픽셀로 계산한다. `grow`는 바깥으로 키울 길이, `t`는 두께다.
     pub fn frame(&self, area: Area, grow: i32, t: i32, line: Color, fill: Color) {
+        self.frame_rgb(area, grow, t, rgb(line), rgb(fill));
+    }
+
+    /// 견본처럼 다른 스킨의 색(0xRRGGBB)으로 그리는 `frame`
+    pub fn frame_rgb(&self, area: Area, grow: i32, t: i32, line: u32, fill: u32) {
         let r = self.rect(area);
-        let paint = |dx: i32, dy: i32, color| unsafe {
+        let paint = |dx: i32, dy: i32, color: u32| unsafe {
             let r = RECT {
                 left: r.left - grow + dx,
                 top: r.top - grow + dy,
                 right: r.right + grow - dx,
                 bottom: r.bottom + grow - dy,
             };
-            let brush = CreateSolidBrush(native(color));
+            let brush = CreateSolidBrush(color.swap_bytes() >> 8);
             FillRect(self.dc, &r, brush);
             DeleteObject(brush);
         };
