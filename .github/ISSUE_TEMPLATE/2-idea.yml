@@ -1,6 +1,6 @@
 name: 기능 제안하기 / Suggest an idea
 description: 바랐던 기능이나 고쳤으면 하는 점을 편하게 들려주세요. / Share a feature idea or something you would like to improve.
-labels: [enhancement]
+labels: ["종류 기능 · Feature"]
 body:
   - type: textarea
     id: problem

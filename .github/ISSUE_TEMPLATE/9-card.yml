@@ -1,0 +1,72 @@
+name: 작업 카드 / Task card
+description: 저장소 주인이 쓰는 양식입니다. 버그나 제안은 다른 양식을 써 주세요. / For the maintainer. Please use the other forms for bugs and ideas.
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 종류 / Kind
+      options:
+        - "결함 · Bug (잘못 동작하거나 잘못 알려 준다 / Works incorrectly or reports wrong info)"
+        - "기능 · Feature (새로 만들거나 넓힌다 / Adds something new or expands what exists)"
+        - "확인 · Verify (만들었지만 아직 돌려 보거나 재지 않았다 / Built, but not yet run or measured)"
+        - "문서 · Docs (글과 안내를 쓰거나 고친다 / Writes or edits guides and text)"
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: 우선순위 / Priority
+      description: 안 끝나면 무엇이 막히는지로 고릅니다. 망설여지면 낮은 순위를 고릅니다. / Pick based on what this blocks. If unsure, choose the lower priority.
+      options:
+        - "상 · High (안 끝나면 배포할 수 없거나 시간을 잘못 잰다 / Blocks release or records the wrong time)"
+        - "중 · Medium (쓸 수 있지만 다음 배포에 넣기로 했다 / Usable now, planned for the next release)"
+        - "하 · Low (없어도 지금 쓰는 데 지장이 없다 / Works fine for now without this)"
+    validations:
+      required: true
+  - type: input
+    id: why
+    attributes:
+      label: 이 순위인 까닭 / Why this priority
+      description: 고른 순위인 까닭을 한 문장으로 적습니다. / Explain this priority in one sentence.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 영역 / Area
+      description: 주로 건드리는 곳을 고릅니다. / Choose the main part this touches.
+      options:
+        - "측정 · Tracking (시간 재기, 기록, 연동 / Time tracking, records, and sync)"
+        - "화면 · UI (창, 메뉴, 설정 / Windows, menus, and settings)"
+        - "그림 · Art (동물, 운동, 스킨 / Animals, workouts, and skins)"
+        - "운영 · Ops (저장소, 문서, 배포, 업데이트 / Repo, docs, releases, and updates)"
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: 지금 상황 / Current state
+      description: 지금 어떤 상태인지 적습니다. 결함 카드는 본 것을 적습니다. / Describe what is happening now. For bugs, describe what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: todo
+    attributes:
+      label: 할 일이나 확인하는 방법 / What to do or how to check
+      description: 만들 것을 적습니다. 확인 카드는 확인하는 방법, 결함 카드는 기대한 것을 적습니다. / Describe what to build. For verify cards, list steps to check. For bugs, write what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: 끝난 기준 / Done when
+      description: 한 줄에 하나씩, 끝났다고 볼 수 있는 기준을 적습니다. / List one clear condition per line that shows this is done.
+      value: "- [ ] "
+    validations:
+      required: true
+  - type: input
+    id: after
+    attributes:
+      label: 먼저 끝나야 하는 카드 / Depends on
+      description: 없으면 비워 둡니다. / Leave blank if there is none.
+      placeholder: "#12"
