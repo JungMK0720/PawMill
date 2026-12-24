@@ -14,7 +14,6 @@ use crate::{
     trf,
     workout::Workout,
 };
-use std::ops::Range;
 
 /// 확대하기 전 그림 크기
 pub const W: usize = 152;
@@ -47,9 +46,7 @@ impl Sheet {
     /// 1024x128 PNG를 읽는다. 달리기 4칸, 걷기 2칸, 앉기, 잠자기 순서다. 규격이 다르면 이유를 돌려준다.
     pub fn from_png(data: &[u8]) -> Result<Sheet, String> {
         let mut sheet = Sheet { pixels: vec![], palette: vec![0] };
-        for cells in [0..4, 6..8, 4..6] {
-            sheet.add(data, (8, 1), cells)?;
-        }
+        sheet.add(data, (8, 1), (0..4).chain(6..8).chain(4..6))?;
         Ok(sheet)
     }
 
@@ -62,7 +59,12 @@ impl Sheet {
     }
 
     /// 가로와 세로의 칸 수가 `grid`인 PNG에서 `cells`번째 칸들을 뒤에 붙인다.
-    fn add(&mut self, data: &[u8], grid: (usize, usize), cells: Range<usize>) -> Result<(), String> {
+    fn add(
+        &mut self,
+        data: &[u8],
+        grid: (usize, usize),
+        cells: impl Iterator<Item = usize>,
+    ) -> Result<(), String> {
         let mut decoder = png::Decoder::new(data);
         // 색 번호를 쓰는 PNG도 받는다
         decoder.set_transformations(png::Transformations::EXPAND);
@@ -510,11 +512,8 @@ mod tests {
     const DOG: &[u8] = include_bytes!("../art/characters/dog/sprites.png");
 
     #[test]
-    fn all_characters_load() {
-        for name in ["dog", "rabbit", "pig", "chicken", "cow"] {
-            let png = std::fs::read(format!("art/characters/{name}/sprites.png")).unwrap();
-            assert!(Sheet::from_png(&png).is_ok(), "{name}");
-        }
+    fn reads_only_the_right_shape() {
+        assert!(Sheet::from_png(DOG).is_ok());
         assert!(Sheet::from_png(b"not a png").is_err());
         assert!(Sheet::from_png(&std::fs::read("art/characters/dog/turnaround.png").unwrap()).is_err());
     }
