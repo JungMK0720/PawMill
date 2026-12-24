@@ -6,6 +6,10 @@ license = "GPL-3.0-only"
 description = "클릭 없이 하루 작업시간을 재는 작은 Windows 앱"
 repository = "https://github.com/JungMK0720/PawMill"
 
+[features]
+# 업데이트를 이 PC 안에서 시험할 때만 켠다. 이렇게 만든 파일은 배포할 수 없다.
+update-test = []
+
 [dependencies]
 png = "0.17"
 
@@ -14,8 +18,13 @@ version = "0.59"
 features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
+  "Win32_Networking_WinHttp",
   "Win32_Security",
+  "Win32_Security_Cryptography",
   "Win32_Storage_FileSystem",
+  "Win32_Storage_Packaging_Appx",
+  "Win32_System_Com",
+  "Win32_System_Diagnostics_Debug",
   "Win32_System_LibraryLoader",
   "Win32_System_Registry",
   "Win32_System_RemoteDesktop",
@@ -25,6 +34,7 @@ features = [
   "Win32_UI_HiDpi",
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
   "Win32_UI_WindowsAndMessaging",
 ]
 
