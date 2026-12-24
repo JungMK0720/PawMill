@@ -5,5 +5,6 @@ pub mod records;
 pub mod release;
 pub mod render;
 pub mod rules;
+pub mod shape;
 pub mod state;
 pub mod tracker;

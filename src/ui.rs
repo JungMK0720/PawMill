@@ -42,6 +42,7 @@ pub fn open(class: &str, title: &str, width: i32, height: i32, proc: WNDPROC) ->
         wc.lpfnWndProc = proc;
         wc.hInstance = instance;
         wc.lpszClassName = class.as_ptr();
+        wc.hIcon = LoadIconW(instance, 1 as _);
         wc.hCursor = LoadCursorW(null_mut(), IDC_ARROW);
         wc.hbrBackground = CreateSolidBrush(BACK);
         if RegisterClassW(&wc) == 0 {
@@ -201,6 +202,14 @@ pub fn default(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         // Esc로 닫기
         if (msg == WM_KEYDOWN && wp == 0x1B) || (msg == WM_COMMAND && wp == IDCANCEL as usize) {
             DestroyWindow(window);
+            return 0;
+        }
+        // 배율이 다른 모니터로 옮기면 크기를 맞춘다
+        if msg == WM_DPICHANGED {
+            let r = &*(lp as *const RECT);
+            let (w, h) = (r.right - r.left, r.bottom - r.top);
+            SetWindowPos(window, null_mut(), r.left, r.top, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+            InvalidateRect(window, null(), 1);
             return 0;
         }
         DefWindowProcW(window, msg, wp, lp)

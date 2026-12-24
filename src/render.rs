@@ -1,4 +1,4 @@
-//! 러닝머신과 동물을 그린다. 색은 0xAARRGGBB이고 알파는 0 또는 255뿐이다.
+//! 러닝머신과 동물을 그린다. 색은 0xAARRGGBB이고, 반투명한 곳은 알파를 곱해 둔 색이다.
 
 use crate::tracker::Mood;
 
@@ -42,19 +42,45 @@ impl Sheet {
         }
         Ok(Sheet { pixels, palette })
     }
+
+    /// 앉아 있는 모습에서 빈 가장자리를 잘라 낸 그림과 그 너비. 도감에 쓴다.
+    pub fn sitting(&self) -> (Vec<u32>, usize) {
+        let at = |x: usize, y: usize| self.palette[self.pixels[y * FRAME * FRAMES + 6 * FRAME + x] as usize];
+        let columns: Vec<_> = (0..FRAME).filter(|&x| (0..FRAME).any(|y| at(x, y) != 0)).collect();
+        let rows: Vec<_> = (0..FRAME).filter(|&y| (0..FRAME).any(|x| at(x, y) != 0)).collect();
+        let (Some(&left), Some(&right)) = (columns.first(), columns.last()) else { return (vec![], 0) };
+        let rows = rows[0]..=rows[rows.len() - 1];
+        (rows.flat_map(|y| (left..=right).map(move |x| at(x, y))).collect(), right + 1 - left)
+    }
 }
 
-/// 얼굴 그림의 한 변 길이
-pub const FACE: usize = 64;
-
-/// 앉아 있는 프레임에서 얼굴 부분만 잘라 낸다. 트레이 아이콘에 쓴다.
-pub fn face(sheet: &Sheet) -> Vec<u32> {
+/// 앉아 있는 프레임에서 얼굴만 잘라 한 변이 `size`인 그림(0xAARRGGBB)으로 줄인다. 트레이 아이콘에 쓴다.
+/// Windows에 맡기면 가는 테두리가 끊어져 보여서 직접 평균을 낸다.
+pub fn face(sheet: &Sheet, size: usize) -> Vec<u32> {
+    const FACE: usize = 64;
     let at = |x: usize, y: usize| sheet.palette[sheet.pixels[y * FRAME * FRAMES + 6 * FRAME + x] as usize];
     let filled = |x: usize, y: usize| at(x, y) != 0;
     let top = (0..FRAME).find(|&y| (0..FRAME).any(|x| filled(x, y))).unwrap_or(0).min(FRAME - FACE);
     let right =
         (0..FRAME).rev().find(|&x| (0..FRAME).any(|y| filled(x, y))).unwrap_or(FRAME - 1).max(FACE - 1);
-    (0..FACE * FACE).map(|i| at(right + 1 - FACE + i % FACE, top + i / FACE)).collect()
+    let left = right + 1 - FACE;
+    let average = |i: usize| {
+        let (x, y) = (i % size * FACE, i / size * FACE);
+        let (mut sum, mut count) = ([0u32; 3], 0);
+        for k in 0..FACE * FACE {
+            let p = at(left + (x + k % FACE) / size, top + (y + k / FACE) / size);
+            // 투명한 곳의 색이 테두리에 섞이지 않게 뺀다
+            if p != 0 {
+                count += 1;
+                for (c, s) in sum.iter_mut().enumerate() {
+                    *s += p >> (16 - 8 * c) & 0xFF;
+                }
+            }
+        }
+        let [r, g, b] = sum.map(|s| s.checked_div(count).unwrap_or(0));
+        (255 * count / (FACE * FACE) as u32) << 24 | r << 16 | g << 8 | b
+    };
+    (0..size * size).map(average).collect()
 }
 
 /// 화면에 보이는 것. 이전과 같으면 다시 그리지 않아도 된다.
@@ -64,6 +90,8 @@ pub struct Scene {
     pub belt: usize,
     pub time: String,
     pub bubble: bool,
+    /// 위치와 크기를 바꿀 수 있다는 표시
+    pub edit: bool,
 }
 
 impl Scene {
@@ -74,7 +102,7 @@ impl Scene {
             Mood::Sit => (6, 0),
             Mood::Sleep => (7, 0),
         };
-        Scene { frame, belt, time, bubble }
+        Scene { frame, belt, time, bubble, edit: false }
     }
 }
 
@@ -92,6 +120,24 @@ impl Canvas {
         self.rect(x0 + 1, y0, x1 - 1, y1, line);
         self.rect(x0, y0 + 1, x1, y1 - 1, line);
         self.rect(x0 + 1, y0 + 1, x1 - 1, y1 - 1, fill);
+    }
+
+    /// 창 전체를 잡을 수 있게 옅게 칠하고, 점선 테두리와 모서리 손잡이를 그린다.
+    fn edit(&mut self) {
+        for p in self.0.iter_mut().filter(|p| **p == 0) {
+            *p = 0x3006_1A19;
+        }
+        let dash = |i: usize| if (i / 4).is_multiple_of(2) { 0xFF1F_8A84 } else { 0xFFFF_FBF0 };
+        for x in 0..W {
+            (self.0[x], self.0[(H - 1) * W + x]) = (dash(x), dash(x));
+        }
+        for y in 0..H {
+            (self.0[y * W], self.0[y * W + W - 1]) = (dash(y), dash(y));
+        }
+        for (x, y) in [(0, 0), (W - 9, 0), (0, H - 9), (W - 9, H - 9)] {
+            self.rect(x, y, x + 9, y + 9, 0xFF1F_8A84);
+            self.rect(x + 2, y + 2, x + 7, y + 7, 0xFFFF_FBF0);
+        }
     }
 
     fn glyph(&mut self, x: usize, y: usize, rows: &[&str], zoom: usize, c: u32) {
@@ -121,8 +167,8 @@ const DIGITS: [[&str; 7]; 10] = [
 ];
 const COLON: [&str; 7] = [".", "#", ".", ".", ".", "#", "."];
 
-/// 그림을 `scale`배로 키워 `out`에 쓴다. `out`은 `W*scale` x `H*scale` 크기여야 한다.
-pub fn draw(sheet: &Sheet, scene: &Scene, scale: usize, out: &mut [u32]) {
+/// 그림을 너비 `w`, 높이 `h`에 맞춰 `out`에 쓴다.
+pub fn draw(sheet: &Sheet, scene: &Scene, (w, h): (usize, usize), out: &mut [u32]) {
     let mut c = Canvas(vec![0; W * H]);
 
     // 손잡이 기둥과 계기판
@@ -171,11 +217,62 @@ pub fn draw(sheet: &Sheet, scene: &Scene, scale: usize, out: &mut [u32]) {
         c.frame(x0, y0, x1, y1, LINE, 0xFFFF_FBF0);
     }
 
-    for (y, row) in out.chunks_exact_mut(W * scale).enumerate() {
-        let src = &c.0[y / scale * W..][..W];
-        for (x, p) in row.iter_mut().enumerate() {
-            *p = src[x / scale];
+    if scene.edit {
+        c.edit();
+    }
+    stretch(&c.0, (w, h), out);
+}
+
+/// 정수배면 픽셀이 그대로 커지고, 아니면 픽셀이 만나는 곳만 이웃한 색과 섞인다.
+/// 알파를 곱해 둔 색을 섞으므로 테두리에 다른 색이 끼지 않는다.
+fn stretch(from: &[u32], (w, h): (usize, usize), out: &mut [u32]) {
+    let columns: Vec<Cover> = (0..w).map(|x| Cover::new(x, W, w)).collect();
+    let mut line = [0; W];
+    let mut before = None;
+    for y in 0..h {
+        let row = Cover::new(y, H, h);
+        if before.replace(row) == Some(row) {
+            out.copy_within((y - 1) * w..y * w, y * w);
+            continue;
         }
+        for (x, p) in line.iter_mut().enumerate() {
+            *p = row.mix(H, |y| from[y * W + x]);
+        }
+        for (p, column) in out[y * w..].iter_mut().zip(&columns) {
+            *p = column.mix(W, |x| line[x]);
+        }
+    }
+}
+
+/// 결과의 한 칸이 덮는 원본의 칸. `shape::MIN`보다 줄이지 않으므로 많아야 두 칸이다.
+#[derive(Clone, Copy, PartialEq)]
+struct Cover {
+    first: usize,
+    last: usize,
+    /// 원본 전체 길이를 단위로 잰 첫 칸의 몫
+    share: u32,
+}
+
+impl Cover {
+    fn new(i: usize, from: usize, to: usize) -> Cover {
+        let (start, end) = (i * from, (i + 1) * from);
+        let (first, last) = (start / to, (end - 1) / to);
+        debug_assert!(last <= first + 1);
+        Cover { first, last, share: (end.min((first + 1) * to) - start) as u32 }
+    }
+
+    fn mix(self, total: usize, color: impl Fn(usize) -> u32) -> u32 {
+        let (a, b) = (color(self.first), color(self.last));
+        // 대부분 같은 색끼리 만난다
+        if a == b {
+            return a;
+        }
+        let total = total as u32;
+        let part = |shift: u32| {
+            let (a, b) = (a >> shift & 0xFF, b >> shift & 0xFF);
+            ((a * self.share + b * (total - self.share)) / total) << shift
+        };
+        part(24) | part(16) | part(8) | part(0)
     }
 }
 
@@ -194,6 +291,44 @@ mod tests {
         assert!(Sheet::from_png(&std::fs::read("art/characters/dog/turnaround.png").unwrap()).is_err());
     }
 
+    /// 줄여도 테두리에 그림에 없는 색(투명한 곳의 검정)이 섞이지 않아야 한다.
+    #[test]
+    fn small_icons_have_clean_edges() {
+        let bright = |p: u32| p.to_be_bytes()[1..].iter().map(|&c| c as u32).sum::<u32>();
+        let sheet = Sheet::from_png(&std::fs::read("art/characters/rabbit/sprites.png").unwrap()).unwrap();
+        let darkest = sheet.palette[1..].iter().map(|&p| bright(p)).min().unwrap();
+        let cover = |icon: &[u32]| icon.iter().map(|p| p >> 24).sum::<u32>() / icon.len() as u32;
+        let icons = [16, 24, 32].map(|size| (size, face(&sheet, size)));
+        for (size, icon) in &icons {
+            assert_eq!(icon.len(), size * size);
+            assert!(icon.iter().filter(|p| *p >> 24 != 0).all(|&p| bright(p) + 3 >= darkest));
+            assert!(cover(icon).abs_diff(cover(&icons[0].1)) <= 1);
+        }
+    }
+
+    /// 정수배는 픽셀이 그대로 커지고, 중간 크기도 알파보다 밝은 색(번진 테두리)이 없어야 한다.
+    #[test]
+    fn every_size_is_clean() {
+        let sheet = Sheet::from_png(DOG).unwrap();
+        let scene = Scene::new(Mood::Run, 1, "3:42".into(), true);
+        let mut one = vec![0u32; W * H];
+        draw(&sheet, &scene, (W, H), &mut one);
+        for percent in (75..=400).step_by(25) {
+            let (w, h) = (W * percent / 100, H * percent / 100);
+            let mut out = vec![0u32; w * h];
+            draw(&sheet, &scene, (w, h), &mut out);
+            for (i, p) in out.iter().enumerate() {
+                let [a, r, g, b] = p.to_be_bytes();
+                assert!(r.max(g).max(b) <= a, "{percent}% {i}");
+                if percent % 100 == 0 {
+                    assert_eq!(*p, one[i / w * 100 / percent * W + i % w * 100 / percent], "{percent}% {i}");
+                }
+            }
+            let cover = |s: &[u32]| s.iter().map(|p| (p >> 24) as u64).sum::<u64>() * 1000 / s.len() as u64;
+            assert!(cover(&out).abs_diff(cover(&one)) <= 1000, "{percent}%");
+        }
+    }
+
     /// 모든 상태를 그려 `target/scenes.png`로 저장한다. 눈으로 확인할 때 쓴다.
     #[test]
     fn draws_every_mood() {
@@ -208,7 +343,7 @@ mod tests {
         let mut all = vec![0u8; w * moods.len() * h * 4];
         for (n, (mood, step, time, bubble)) in moods.into_iter().enumerate() {
             let mut out = vec![0u32; w * h];
-            draw(&sheet, &Scene::new(mood, step, time.into(), bubble), 2, &mut out);
+            draw(&sheet, &Scene::new(mood, step, time.into(), bubble), (w, h), &mut out);
             assert!(out.iter().all(|p| matches!(p >> 24, 0 | 255)));
             for (i, p) in out.iter().enumerate() {
                 let at = (i / w * w * moods.len() + n * w + i % w) * 4;
