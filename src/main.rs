@@ -654,7 +654,6 @@ fn monitor(shape: &Shape) -> (i32, i32, i32, i32) {
 }
 
 /// 통계 창과 설정 창에서 부르는 기록 기능. 파일을 고르는 창과 안내 창은 `with_app` 바깥에서 띄운다.
-#[allow(dead_code)]
 impl App {
     /// 전체 기간의 기록을 읽는다. 한 번 읽어 `spans(&기준)`을 여러 번 부를 수 있다.
     /// 창을 열 때만 부르고 계산이 끝나면 버린다.
@@ -713,8 +712,8 @@ fn keep_from(now: i64, config: &Config) -> i64 {
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 제목 표시줄처럼 끌게 하던 방식을 버리고 마우스를 직접 처리
- * Expected Effect: Dragging a corner resizes the window and dragging elsewhere moves it
+ * Purpose: 제목 표시줄처럼 끌게 하던 방식을 버리고 마우스를 직접 처리하고, 바꾸기를 마치면 설정 창으로 돌아감
+ * Expected Effect: Dragging a corner resizes the window, dragging elsewhere moves it, and keyboard users return to where they were
  */
 unsafe extern "system" fn window_proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
@@ -798,11 +797,17 @@ unsafe extern "system" fn window_proc(window: HWND, msg: u32, wp: WPARAM, lp: LP
             return 1;
         }
         WM_KEYDOWN => {
-            with_app(|a| {
-                if a.editing.is_some() {
+            let done = with_app(|a| {
+                let editing = a.editing.is_some();
+                if editing {
                     a.edit_key(wp as u16);
                 }
+                editing && a.editing.is_none()
             });
+            // 설정 창에서 시작했으면 그 창으로 돌아간다
+            if done == Some(true) {
+                ui::front(settings::CLASS);
+            }
         }
         // 다른 곳을 누르면 바꾸기를 마친다
         WM_ACTIVATE if wp as u32 & 0xFFFF == WA_INACTIVE => {
@@ -894,8 +899,8 @@ fn data_dir() -> PathBuf {
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 업데이트와 파일 선택을 창을 만들기 전에 처리하고, 첫 실행 때 자동 시작을 묻고, 그림 미리보기와 설정한 핫키 등록을 추가
- * Expected Effect: Helper processes stay small, new users can start the app with Windows, artists can check their work without installing Rust, and any hotkey works
+ * Purpose: 업데이트와 파일 선택을 창을 만들기 전에 처리하고, 첫 실행 때 자동 시작을 묻고, 그림 미리보기와 설정한 핫키 등록을 추가. 묻는 동안 앱을 끝내면 자동 시작을 켜지 않음
+ * Expected Effect: Helper processes stay small, new users can start the app with Windows only if they say yes, artists can check their work without installing Rust, and any hotkey works
  */
 fn main() {
     if update::command() {
@@ -1047,7 +1052,8 @@ fn main() {
             SetTimer(window, QUIT, options.exit_after * 1000, None);
         }
         with_app(|a| {
-            if !a.set_hotkey(a.config.hotkey) {
+            // 미리보기는 켜져 있는 총총의 핫키와 겹친다
+            if !a.preview && !a.set_hotkey(a.config.hotkey) {
                 a.hotkey_notice();
             }
         });
@@ -1058,7 +1064,9 @@ fn main() {
                 "Windows를 켤 때 총총도 함께 시작할까요?\n\n매번 직접 켜지 않아도 작업시간을 잴 수 있습니다.\n나중에 트레이 메뉴에서 바꿀 수 있습니다.",
                 "Start PawMill when Windows starts?\n\nIt will count your work time without you opening it.\nYou can change this later from the tray menu."
             ));
-            if MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), MB_YESNO | MB_ICONQUESTION) == IDYES {
+            let answer = MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), MB_YESNO | MB_ICONQUESTION);
+            // 묻는 동안 앱을 끝내면 Windows가 기본 버튼인 "예"로 닫으므로 창이 남아 있는지도 본다
+            if answer == IDYES && IsWindow(window) != 0 {
                 system::set_autostart(true);
             }
         }

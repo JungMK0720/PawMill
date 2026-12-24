@@ -6,11 +6,8 @@
  * 창은 열 때 만들고 닫으면 모두 해제한다.
  */
 
-// 도감, 통계, 설정 창이 완성되면 지운다
-#![allow(dead_code)]
-
 use crate::{system::wide, with_app};
-use pawmill::lang;
+use pawmill::{lang, tr};
 use std::{
     mem::zeroed,
     ptr::{null, null_mut},
@@ -37,13 +34,31 @@ pub const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
     r as u32 | (g as u32) << 8 | (b as u32) << 16
 }
 
-/// 이 앱이 띄운 창
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 따로 실행한 다른 총총(그림 미리보기 등)의 같은 창이 앞에 있어도 건너뛰고 찾음
+ * Expected Effect: A window can always be found even while a preview shows the same one
+ */
+/// 이 프로세스가 띄운 창
 fn find(class: &str) -> Option<HWND> {
-    unsafe {
-        let window = FindWindowW(wide(class).as_ptr(), null());
+    let class = wide(class);
+    let mut window = null_mut();
+    loop {
         let mut pid = 0;
-        GetWindowThreadProcessId(window, &mut pid);
-        (!window.is_null() && pid == std::process::id()).then_some(window)
+        unsafe {
+            window = FindWindowExW(null_mut(), window, class.as_ptr(), null());
+            GetWindowThreadProcessId(window, &mut pid);
+        }
+        if window.is_null() || pid == std::process::id() {
+            return (!window.is_null()).then_some(window);
+        }
+    }
+}
+
+/// 열려 있으면 앞으로 가져온다.
+pub fn front(class: &str) {
+    if let Some(window) = find(class) {
+        unsafe { SetForegroundWindow(window) };
     }
 }
 
@@ -187,6 +202,17 @@ pub fn set_text(control: HWND, text: &str) {
     unsafe { SetWindowTextW(control, wide(text).as_ptr()) };
 }
 
+/// 컨트롤을 켜거나 끈다. 초점이 있는 채로 끄면 키보드로 나올 수 없으므로 `next`로 먼저 옮긴다.
+pub fn enable(window: HWND, id: i32, on: bool, next: i32) {
+    unsafe {
+        let control = GetDlgItem(window, id);
+        if !on && GetFocus() == control {
+            SetFocus(GetDlgItem(window, next));
+        }
+        EnableWindow(control, on as i32);
+    }
+}
+
 /// 알림 창. `with_app` 안에서 부르면 안 된다.
 pub fn alert(window: HWND, text: &str) {
     unsafe { MessageBoxW(window, wide(text).as_ptr(), wide(lang::name()).as_ptr(), MB_ICONWARNING) };
@@ -198,10 +224,15 @@ pub fn confirm(window: HWND, text: &str) -> bool {
     unsafe { MessageBoxW(window, wide(text).as_ptr(), wide(lang::name()).as_ptr(), style) == IDYES }
 }
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 영어 화면에는 Segoe UI를 씀. 맑은 고딕은 `\`를 원화 기호로 그림
+ * Expected Effect: Folder paths show a real backslash in English
+ */
 /// 다 쓰면 `DeleteObject`로 지워야 한다.
 pub fn font(window: HWND, size: i32, bold: bool) -> HFONT {
     let weight = if bold { FW_BOLD } else { FW_NORMAL } as i32;
-    let (face, quality) = (wide("맑은 고딕"), CLEARTYPE_QUALITY as u32);
+    let (face, quality) = (wide(tr!("맑은 고딕", "Segoe UI")), CLEARTYPE_QUALITY as u32);
     unsafe { CreateFontW(-px(window, size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, quality, 0, face.as_ptr()) }
 }
 
@@ -361,12 +392,18 @@ impl Painter {
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 배율이 다른 모니터로 옮기면 창과 컨트롤 크기를 맞추고, 다른 앱에 다녀와도 초점을 되돌리고, 닫으면 메모리를 돌려줌
+ * Purpose: 배율이 다른 모니터로 옮기면 창과 컨트롤 크기를 맞추고, 다른 앱에 다녀오거나 최소화했다 되돌려도 초점을 되돌리고, 닫으면 메모리를 돌려줌
  * Expected Effect: Windows look the same on every monitor, keyboard users never lose their place, and closed windows leave no memory behind
  */
 /// 창마다 같은 처리. 직접 처리하지 않은 메시지를 넘긴다.
 pub fn default(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let focus = windows_sys::w!("focus");
+    let remember = || unsafe {
+        let now = GetFocus();
+        if IsChild(window, now) != 0 {
+            SetPropW(window, focus, now);
+        }
+    };
     unsafe {
         match msg {
             // Esc로 닫기
@@ -400,12 +437,9 @@ pub fn default(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 SetBkColor(wp as HDC, BACK);
                 return GetClassLongPtrW(window, GCLP_HBRBACKGROUND) as LRESULT;
             }
-            WM_ACTIVATE if wp as u32 & 0xFFFF == WA_INACTIVE => {
-                let now = GetFocus();
-                if IsChild(window, now) != 0 {
-                    SetPropW(window, focus, now);
-                }
-            }
+            WM_ACTIVATE if wp as u32 & 0xFFFF == WA_INACTIVE => remember(),
+            // 최소화하면 초점이 먼저 사라진다
+            WM_SYSCOMMAND if wp as u32 & 0xFFF0 == SC_MINIMIZE => remember(),
             WM_ACTIVATE if wp >> 16 == 0 && !GetPropW(window, focus).is_null() => {
                 SetFocus(GetPropW(window, focus));
                 return 0;

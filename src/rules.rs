@@ -17,8 +17,8 @@ pub enum Class {
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 설정 파일의 설명을 지금 언어로 적고, 핫키 항목을 추가
- * Expected Effect: English users can read and edit the file without a translator, and the hotkey can be changed
+ * Purpose: 설정 파일의 설명을 지금 언어로 적고, 핫키 항목과 게임 폴더를 추가
+ * Expected Effect: English users can read and edit the file without a translator, the hotkey can be changed, and games from more launchers are excluded
  */
 /// 처음 실행할 때 만들어 주는 설정 파일
 pub fn default_config() -> String {
@@ -88,6 +88,11 @@ exclude_path = \steamapps\common\
 exclude_path = \Epic Games\
 exclude_path = \Riot Games\
 exclude_path = \XboxGames\
+exclude_path = \EA Games\
+exclude_path = \Ubisoft Game Launcher\games\
+exclude_path = \GOG Galaxy\Games\
+exclude_path = \GOG Games\
+exclude_path = \Nexon\
 # exclude_app = game.exe
 
 reading_app = Acrobat.exe

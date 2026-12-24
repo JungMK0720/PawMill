@@ -256,17 +256,6 @@ fn tell(window: HWND, id: i32, text: &str, problem: bool) {
     }
 }
 
-/// 버튼을 켜거나 끈다. 초점이 있는 채로 끄면 키보드로 나올 수 없으므로 `next`로 먼저 옮긴다.
-fn enable(window: HWND, id: i32, on: bool, next: i32) {
-    let control = item(window, id);
-    unsafe {
-        if !on && GetFocus() == control {
-            SetFocus(item(window, next));
-        }
-        EnableWindow(control, on as i32);
-    }
-}
-
 // 화면 만들기
 
 fn sidebar(window: HWND) {
@@ -379,7 +368,7 @@ fn general_page(window: HWND) {
         ),
     };
     note(window, HINT, about, (X + 18, 378, W - 18, 36));
-    enable(window, AUTO_UPDATE, blocked.is_none(), LANGUAGE);
+    ui::enable(window, AUTO_UPDATE, blocked.is_none(), LANGUAGE);
 }
 
 fn time_page(window: HWND) {
@@ -486,7 +475,7 @@ fn data_page(window: HWND) {
     note(window, HINT, about, (X, 264, W, 20));
     button(window, BACKUP, tr!("백업 저장…(&B)", "Save &backup…"), (X, 290, 140));
     button(window, RESTORE, tr!("백업 불러오기…(&I)", "&Import backup…"), (X + 150, 290, 140));
-    button(window, CSV, tr!("CSV로 저장…(&C)", "Export &CSV…"), (X + 300, 290, 140));
+    button(window, CSV, tr!("CSV 내보내기…(&C)", "Export &CSV…"), (X + 300, 290, 140));
 
     section(window, tr!("내 기록", "Your records"), 340);
     button(window, OPEN_FOLDER, tr!("기록 폴더 열기(&O)", "&Open data folder"), (X, 368, 140));
@@ -595,7 +584,7 @@ fn show_general(window: HWND) {
     check(updates, auto_update && unsafe { IsWindowEnabled(updates) != 0 });
 
     show(item(window, HOTKEY), &wanted.map_or(tr!("없음", "None").into(), |h| h.to_string()));
-    enable(window, HOTKEY_OFF, wanted.is_some(), HOTKEY);
+    ui::enable(window, HOTKEY_OFF, wanted.is_some(), HOTKEY);
     let taken = tr!(
         "다른 앱이 쓰고 있어 지금은 작동하지 않습니다.\n다른 핫키로 바꿔 주세요.",
         "Another app is using this hotkey.\nChoose a different one."
@@ -675,7 +664,7 @@ fn show_rules(window: HWND) {
 
 fn rule_selected(window: HWND) {
     let some = send(item(window, RULE_LIST), LB_GETCURSEL, 0, 0) >= 0;
-    enable(window, RULE_DELETE, some, RULE_LIST);
+    ui::enable(window, RULE_DELETE, some, RULE_LIST);
 }
 
 /// 고른 종류에 무엇을 적는지 알려준다.
@@ -700,7 +689,7 @@ fn show_data(window: HWND) {
         return;
     };
     show(item(window, SYNC_PATH), if folder.is_empty() { tr!("사용 안 함", "Off") } else { &folder });
-    enable(window, SYNC_OFF, !folder.is_empty(), SYNC_PICK);
+    ui::enable(window, SYNC_OFF, !folder.is_empty(), SYNC_PICK);
     let last = |at: i64| trf!("마지막 연동 {}", "Last synced {}", moment(at));
     let (text, problem) = match status {
         Status::Off => (
@@ -952,16 +941,14 @@ fn pick_sync_folder(window: HWND) {
     save(window, "sync_folder", &folder.to_string_lossy());
 }
 
-/// 백업이나 CSV를 저장할 파일을 고른다. 이름에는 오늘 날짜를 넣는다.
+/// 백업이나 CSV를 저장할 파일을 고른다.
 fn export(window: HWND, csv: bool) {
-    let (y, m, d) = day::date(system::now(), system::utc_offset());
-    let (title, kind, extension) = if csv {
-        (tr!("CSV로 저장", "Export CSV"), tr!("CSV 파일", "CSV file"), "csv")
+    let (title, filter) = if csv {
+        (tr!("CSV 내보내기", "Export CSV"), (tr!("CSV 파일", "CSV file"), "csv"))
     } else {
-        (tr!("백업 저장", "Save backup"), tr!("총총 백업", "PawMill backup"), "txt")
+        (tr!("백업 저장", "Save backup"), (tr!("총총 백업", "PawMill backup"), "txt"))
     };
-    let name = format!("PawMill-{y}-{m:02}-{d:02}.{extension}");
-    let Some(path) = pick::save(window, title, &name, (kind, extension)) else { return };
+    let Some(path) = pick::save(window, title, filter) else { return };
     let result = with_app(|a| if csv { a.export_csv(&path) } else { a.export_backup(&path) });
     match result {
         Some(Ok(())) => tell(
