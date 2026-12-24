@@ -137,7 +137,7 @@ pub fn menu(window: HWND) {
         add(menu, SHOW, &format!("{show}{hotkey}"), false);
         add(menu, PAUSE, tr!("일시정지", "Pause"), paused);
         line();
-        add(menu, DEX, tr!("도감", "Friends"), false);
+        add(menu, DEX, tr!("도감", "Collection"), false);
         add(menu, STATS, tr!("통계", "Statistics"), false);
         add(menu, SETTINGS, tr!("설정", "Settings"), false);
         add(sizes, EDIT, tr!("화면에서 바꾸기", "Adjust on screen"), false);

@@ -387,6 +387,17 @@ impl Painter {
         }
     }
 
+    /// `area` 밖으로 나가는 것은 그리지 않는다.
+    pub fn clip(&self, area: Area, draw: impl FnOnce()) {
+        let r = self.rect(area);
+        unsafe {
+            let old = SaveDC(self.dc);
+            IntersectClipRect(self.dc, r.left, r.top, r.right, r.bottom);
+            draw();
+            RestoreDC(self.dc, old);
+        }
+    }
+
     /// 모서리를 깎은 상자. 두께가 고르도록 실제 픽셀로 계산한다. `grow`는 바깥으로 키울 길이, `t`는 두께다.
     pub fn frame(&self, area: Area, grow: i32, t: i32, line: COLORREF, fill: COLORREF) {
         let r = self.rect(area);

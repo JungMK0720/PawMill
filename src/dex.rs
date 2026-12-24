@@ -1,15 +1,28 @@
 /*
  * Date: 24DEC2026
  * Author: Jung Minkyu
- * Purpose: 해금한 동물을 보고 함께 달릴 동물을 고르는 도감 창
+ * Purpose: 해금한 동물과 운동을 보고 고르는 도감 창
  */
 
 use crate::{
-    ui::{self, Area, LINE, PAPER},
+    ui::{self, Area, ACCENT, BACK, FAINT, INK, LINE, PAPER},
     with_app,
 };
-use pawmill::{day, friends::FRIENDS, prize::Prize, tr, trf, workout::Workout};
-use std::{cell::RefCell, ptr::null};
+use pawmill::{
+    day,
+    friends::{Friend, FRIENDS},
+    prize::Prize,
+    render::{self, Paint, Scene},
+    tr,
+    tracker::Mood,
+    trf,
+    workout::Workout,
+};
+use std::{
+    cell::{Cell, RefCell},
+    mem::{size_of, zeroed},
+    ptr::null,
+};
 use windows_sys::Win32::{
     Foundation::*,
     Graphics::Gdi::*,
@@ -20,161 +33,342 @@ pub const CLASS: &str = "PawMillDex";
 
 const COLUMNS: usize = 3;
 const CARD: (i32, i32) = (176, 200);
+/// 카드 한 줄이 차지하는 높이. 한 번에 두 줄이 보인다.
+const ROW: i32 = CARD.1 + 12;
+/// 카드가 보이는 범위. 초점 테두리까지 들어간다.
+const VIEW: Area = (16, 52, 564, 2 * ROW - 4);
 /// 카드 안에서 그림이 놓이는 크기
 const PICTURE: (i32, i32) = (160, 138);
+/// 스크롤 막대의 번호
+const BAR: i32 = 1;
 
 const LOCKED: COLORREF = ui::rgb(0xF7, 0xF0, 0xE4);
 const SHADOW: u32 = 0xFFCF_C2B4;
 
-/// 화면에 보이는 값
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tab {
+    Friends,
+    Workouts,
+}
+
+impl Tab {
+    const ALL: [Tab; 2] = [Tab::Friends, Tab::Workouts];
+
+    fn of(prize: Prize) -> Tab {
+        match prize {
+            Prize::Friend(_) => Tab::Friends,
+            Prize::Workout(_) => Tab::Workouts,
+        }
+    }
+
+    /// 이 탭에 있는 것. 먼저 열리는 것이 앞에 온다.
+    fn prizes(self) -> impl Iterator<Item = Prize> {
+        Prize::all().filter(move |p| Tab::of(*p) == self)
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Tab::Friends => tr!("동물", "Friends"),
+            Tab::Workouts => tr!("운동", "Workouts"),
+        }
+    }
+}
+
+/// 화면에 보이는 값. 배열은 탭 순서다.
+#[derive(Clone, Copy, Default, PartialEq)]
 struct Shown {
     total: i64,
     /// 앞에서부터 이만큼 열렸다
-    open: usize,
-    /// 지금 달리는 동물
-    running: &'static str,
+    open: [usize; Tab::ALL.len()],
+    /// 지금 고른 것의 이름표
+    chosen: [&'static str; Tab::ALL.len()],
+}
+
+struct Card {
+    prize: Prize,
+    /// 그림과 그 너비
+    pixels: Vec<u32>,
+    width: usize,
+}
+
+/// 초점이 놓이거나 마우스로 누르는 곳
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Spot {
+    Tab(usize),
+    Card(usize),
 }
 
 struct Dex {
-    /// 앉은 모습과 그 너비
-    pictures: Vec<(Vec<u32>, usize)>,
-    /// 키보드로 고르는 중인 칸. 키를 누르기 전에는 표시하지 않는다.
-    focus: Option<usize>,
+    tab: Tab,
+    /// 지금 탭의 카드
+    cards: Vec<Card>,
+    /// 그림을 만들 때의 화면 배율
+    scale: i32,
+    /// 스크롤한 높이
+    top: i32,
+    /// 키를 누르기 전에는 표시하지 않는다.
+    focus: Option<Spot>,
     shown: Shown,
 }
 
 thread_local! {
     /// 창이 열려 있는 동안에만 있다
     static DEX: RefCell<Option<Dex>> = const { RefCell::new(None) };
+    /// 다음에 열 때 보여줄 탭
+    static TAB: Cell<Tab> = const { Cell::new(Tab::Friends) };
 }
 
 pub fn open() {
-    ui::open(CLASS, tr!("총총 도감", "PawMill Friends"), 600, 536, Some(proc));
+    ui::open(CLASS, tr!("총총 도감", "PawMill Collection"), 600, 536, Some(proc));
+}
+
+/// 다음에 도감을 열면 이것이 있는 탭부터 보여준다.
+pub fn show_next(prize: Prize) {
+    TAB.set(Tab::of(prize));
 }
 
 fn now() -> Shown {
-    with_app(|a| {
-        let open = FRIENDS.iter().filter(|f| a.state.opened(Prize::Friend(f))).count();
-        Shown { total: a.total, open, running: a.state.friend().id }
+    with_app(|a| Shown {
+        total: a.total,
+        open: Tab::ALL.map(|t| t.prizes().filter(|p| a.state.opened(*p)).count()),
+        chosen: [a.state.friend().id, a.workout.id()],
     })
     .unwrap_or_default()
 }
 
-fn card(i: usize) -> Area {
-    let (column, row) = ((i % COLUMNS) as i32, (i / COLUMNS) as i32);
-    (24 + column * (CARD.0 + 12), 56 + row * (CARD.1 + 12), CARD.0, CARD.1)
+fn tab_area(i: usize) -> Area {
+    (24 + i as i32 * 132, 12, 124, 32)
 }
 
-/// 이 자리에 있는 열린 동물
-fn hit(window: HWND, x: i32, y: i32) -> Option<usize> {
-    let inside = |i: &usize| {
-        let (cx, cy, w, h) = card(*i);
-        let p = |n| ui::px(window, n);
-        (p(cx)..p(cx + w)).contains(&x) && (p(cy)..p(cy + h)).contains(&y)
+/// 이 동물이 운동하는 모습. 말풍선 자리와 시간판은 잘라 낸다.
+fn exercise(window: HWND, friend: &Friend, workout: Workout) -> Result<(Vec<u32>, usize), String> {
+    // 들어 올리는 운동은 다 올렸을 때가 알아보기 쉽다
+    let step = if matches!(workout, Workout::PullUp | Workout::Deadlift) { 6 } else { 0 };
+    let scene = Scene::new(workout, Mood::Run, step, String::new(), false);
+    let size = |n: usize| ui::px(window, n as i32) as usize;
+    let (w, h) = (size(render::W), size(render::H));
+    let mut out = vec![0; w * h];
+    render::draw(&friend.sheet(workout)?, &scene, &Paint::default(), (w, h), &mut out);
+    out.truncate(w * size(168));
+    out.drain(..w * size(30));
+    Ok((out, w))
+}
+
+/// 키를 눌렀을 때 초점이 갈 곳. 쓰지 않는 키면 없다. `now`는 지금 탭과 거기서 고른 카드다.
+fn step(focus: Option<Spot>, key: u16, tabs: usize, cards: usize, now: (usize, usize)) -> Option<Spot> {
+    let Some(focus) = focus else {
+        // 처음 누른 키는 지금 고른 카드에 초점을 보여주기만 한다
+        return matches!(key, VK_TAB | VK_PRIOR..=VK_DOWN).then_some(Spot::Card(now.1));
     };
-    (0..now().open).find(inside)
-}
-
-fn choose(window: HWND, i: usize) {
-    with_app(|a| a.choose(i));
-    unsafe { InvalidateRect(window, null(), 0) };
+    // 아래로 `rows`줄까지, 카드가 있는 곳으로
+    let down = |i: usize, rows: usize| (0..=rows).rev().map(|r| i + r * COLUMNS).find(|&to| to < cards);
+    Some(match (focus, key) {
+        (Spot::Tab(_), VK_TAB | VK_DOWN) => Spot::Card(now.1),
+        (Spot::Tab(i), VK_LEFT) => Spot::Tab(i.saturating_sub(1)),
+        (Spot::Tab(i), VK_RIGHT) => Spot::Tab((i + 1).min(tabs - 1)),
+        (Spot::Card(_), VK_TAB) => Spot::Tab(now.0),
+        (Spot::Card(i), VK_UP) if i < COLUMNS => Spot::Tab(now.0),
+        (Spot::Card(i), VK_UP) => Spot::Card(i - COLUMNS),
+        (Spot::Card(i), VK_DOWN) => Spot::Card(down(i, 1)?),
+        (Spot::Card(i), VK_LEFT) => Spot::Card(i.saturating_sub(1)),
+        (Spot::Card(i), VK_RIGHT) => Spot::Card((i + 1).min(cards - 1)),
+        (Spot::Card(i), VK_PRIOR) => Spot::Card(i - (i / COLUMNS).min(2) * COLUMNS),
+        (Spot::Card(i), VK_NEXT) => Spot::Card(down(i, 2)?),
+        (Spot::Card(_), VK_HOME) => Spot::Card(0),
+        (Spot::Card(_), VK_END) => Spot::Card(cards - 1),
+        _ => return None,
+    })
 }
 
 impl Dex {
-    fn new() -> Dex {
-        let pictures =
-            FRIENDS.iter().map(|f| f.sheet(Workout::default()).map(|s| s.sitting()).unwrap_or_default());
-        Dex { pictures: pictures.collect(), focus: None, shown: now() }
+    fn new(window: HWND) -> Dex {
+        let mut dex = Dex { tab: TAB.get(), cards: vec![], scale: 0, top: 0, focus: None, shown: now() };
+        dex.load(window);
+        dex.reveal(dex.chosen());
+        dex
     }
 
-    fn paint(&self, window: HWND, p: &ui::Painter) {
-        let Shown { total, open, running } = self.shown;
+    /// 지금 탭의 그림을 만든다.
+    fn load(&mut self, window: HWND) {
+        self.scale = ui::px(window, 96);
+        let friend = self.friend();
+        let card = |prize| {
+            let picture = match prize {
+                Prize::Friend(f) => f.sheet(Workout::Treadmill).map(|s| s.sitting()),
+                // 이 동물의 그림이 없으면 강아지가 보여준다
+                Prize::Workout(w) => exercise(window, if friend.can(w) { friend } else { &FRIENDS[0] }, w),
+            };
+            let (pixels, width) = picture.unwrap_or_default();
+            Card { prize, pixels, width }
+        };
+        self.cards = self.tab.prizes().map(card).collect();
+    }
+
+    fn turn(&mut self, window: HWND, tab: Tab) {
+        if self.tab != tab {
+            self.tab = tab;
+            TAB.set(tab);
+            self.load(window);
+            self.top = 0;
+            self.reveal(self.chosen());
+        }
+    }
+
+    fn friend(&self) -> &'static Friend {
+        let id = self.shown.chosen[Tab::Friends as usize];
+        FRIENDS.iter().find(|f| f.id == id).unwrap_or(&FRIENDS[0])
+    }
+
+    /// 지금 고른 카드
+    fn chosen(&self) -> usize {
+        let id = self.shown.chosen[self.tab as usize];
+        self.cards.iter().position(|c| c.prize.id() == id).unwrap_or(0)
+    }
+
+    fn area(&self, i: usize) -> Area {
+        let (column, row) = ((i % COLUMNS) as i32, (i / COLUMNS) as i32);
+        (24 + column * (CARD.0 + 12), 56 + row * ROW - self.top, CARD.0, CARD.1)
+    }
+
+    /// 카드 전체의 높이. 동물 탭에는 빈 카드가 하나 더 있다.
+    fn height(&self) -> i32 {
+        (self.cards.len() + (self.tab == Tab::Friends) as usize).div_ceil(COLUMNS) as i32 * ROW
+    }
+
+    fn scroll(&mut self, top: i32) {
+        self.top = top.clamp(0, (self.height() - 2 * ROW).max(0));
+    }
+
+    /// 이 카드가 다 보이게 스크롤한다.
+    fn reveal(&mut self, i: usize) {
+        let row = (i / COLUMNS) as i32 * ROW;
+        self.scroll(self.top.clamp(row - ROW, row));
+    }
+
+    /// 이 카드를 고를 수 있는지. 잠겼거나 지금 동물이 못 하는 운동은 고를 수 없다.
+    fn can(&self, i: usize) -> bool {
+        let able = match self.cards[i].prize {
+            Prize::Friend(_) => true,
+            Prize::Workout(w) => self.friend().can(w),
+        };
+        able && i < self.shown.open[self.tab as usize]
+    }
+
+    /// 이 자리에 있는, 누를 수 있는 것
+    fn hit(&self, window: HWND, x: i32, y: i32) -> Option<Spot> {
+        let inside = |(left, top, w, h): Area| {
+            let p = |n| ui::px(window, n);
+            (p(left)..p(left + w)).contains(&x) && (p(top)..p(top + h)).contains(&y)
+        };
+        let tab = (0..Tab::ALL.len()).find(|&i| inside(tab_area(i))).map(Spot::Tab);
+        let card = (0..self.cards.len()).find(|&i| inside(VIEW) && inside(self.area(i)) && self.can(i));
+        tab.or(card.map(Spot::Card))
+    }
+
+    /// 키로 초점이나 탭을 옮긴다. 쓰지 않는 키면 거짓.
+    fn key(&mut self, window: HWND, key: u16) -> bool {
+        let down = |key: u16| unsafe { GetKeyState(key as i32) < 0 };
+        let (tab, tabs) = (self.tab as usize, Tab::ALL.len());
+        let to = if key == VK_TAB && down(VK_CONTROL) {
+            Some(Spot::Tab((tab + if down(VK_SHIFT) { tabs - 1 } else { 1 }) % tabs))
+        } else {
+            step(self.focus, key, tabs, self.cards.len(), (tab, self.chosen()))
+        };
+        match to {
+            Some(Spot::Tab(i)) => self.turn(window, Tab::ALL[i]),
+            Some(Spot::Card(i)) => self.reveal(i),
+            None => return false,
+        }
+        self.focus = to;
+        true
+    }
+
+    fn paint(&mut self, window: HWND, p: &ui::Painter) {
+        // 배율이 다른 모니터로 옮겼다
+        if self.scale != ui::px(window, 96) {
+            self.load(window);
+        }
         let unit = ui::px(window, 1);
-        // 모든 동물을 같은 배율로 그린다
-        let fit = |(pixels, width): &(Vec<u32>, usize)| {
-            let height = pixels.len() / (*width).max(1);
-            (ui::px(window, PICTURE.0) / (*width).max(1) as i32)
+        for (i, tab) in Tab::ALL.into_iter().enumerate() {
+            let area = tab_area(i);
+            if self.focus == Some(Spot::Tab(i)) {
+                p.frame(area, 4 * unit, 2 * unit, INK, BACK);
+            }
+            let shown = tab == self.tab;
+            let (t, line, fill) = if shown { (2 * unit, ACCENT, PAPER) } else { (unit, LINE, BACK) };
+            p.frame(area, 0, t, line, fill);
+            let text = format!("{}  {}/{}", tab.name(), self.shown.open[i], tab.prizes().count());
+            p.text(&text, area, 14, true, if shown { INK } else { FAINT }, DT_CENTER);
+        }
+        p.clip(VIEW, || self.paint_cards(window, p));
+
+        let sum = trf!("누적 작업시간 {}", "Total work time {}", day::hm(self.shown.total));
+        p.text(&sum, (24, 480, 552, 22), 14, true, INK, DT_LEFT);
+        let license =
+            tr!("그림은 생성형 AI로 만들었습니다 · CC BY 4.0", "Artwork made with generative AI · CC BY 4.0");
+        p.text(license, (24, 502, 552, 20), 12, false, FAINT, DT_LEFT);
+    }
+
+    fn paint_cards(&self, window: HWND, p: &ui::Painter) {
+        let unit = ui::px(window, 1);
+        // 모든 그림을 같은 배율로 그린다
+        let fit = |c: &Card| {
+            let height = c.pixels.len() / c.width.max(1);
+            (ui::px(window, PICTURE.0) / c.width.max(1) as i32)
                 .min(ui::px(window, PICTURE.1) / height.max(1) as i32)
         };
-        let zoom = self.pictures.iter().map(fit).min().unwrap_or(1).max(1);
-
-        p.text(
-            tr!("함께 달리는 친구들", "Your running friends"),
-            (24, 14, 552, 30),
-            20,
-            true,
-            ui::INK,
-            DT_LEFT,
-        );
-        for (i, friend) in FRIENDS.iter().enumerate() {
-            let area @ (x, y, w, _) = card(i);
-            let (open, current) = (i < open, friend.id == running);
-            if self.focus == Some(i) {
-                p.frame(area, 4 * unit, 2 * unit, ui::INK, ui::BACK);
+        let zoom = self.cards.iter().map(fit).min().unwrap_or(1).max(1);
+        let open = self.shown.open[self.tab as usize];
+        for (i, Card { prize, pixels, width }) in self.cards.iter().enumerate() {
+            let area @ (x, y, w, h) = self.area(i);
+            if y + h < VIEW.1 || y > VIEW.1 + VIEW.3 {
+                continue;
             }
-            let (t, line) = if current { (2 * unit, ui::ACCENT) } else { (unit, LINE) };
+            let (open, chosen) = (i < open, i == self.chosen());
+            if self.focus == Some(Spot::Card(i)) {
+                p.frame(area, 4 * unit, 2 * unit, INK, BACK);
+            }
+            let (t, line) = if chosen { (2 * unit, ACCENT) } else { (unit, LINE) };
             p.frame(area, 0, t, line, if open { PAPER } else { LOCKED });
-
-            let (pixels, width) = &self.pictures[i];
             if !pixels.is_empty() {
-                let units = |n: usize| n as i32 * zoom * 96 / ui::px(window, 96);
+                let units = |n: usize| n as i32 * zoom * 96 / self.scale;
                 let px = x + (w - units(*width)) / 2;
                 let py = y + 8 + PICTURE.1 - units(pixels.len() / width);
                 if open {
                     p.image(pixels, *width, px, py, zoom);
                 } else {
-                    let dark: Vec<u32> = pixels.iter().map(|&c| if c == 0 { 0 } else { SHADOW }).collect();
-                    p.image(&dark, *width, px, py, zoom);
+                    let dark = |&c: &u32| if c >> 24 < 128 { 0 } else { SHADOW };
+                    p.image(&pixels.iter().map(dark).collect::<Vec<_>>(), *width, px, py, zoom);
                 }
             }
-            let (name, color) = match (open, current) {
-                (true, true) => (trf!("{} · 달리는 중", "{} · running", friend.name()), ui::ACCENT),
-                (true, false) => (friend.name().into(), ui::INK),
-                _ => (friend.name().into(), ui::FAINT),
+            let name = match prize {
+                Prize::Friend(f) if chosen => trf!("{} · 함께하는 중", "{} · with you", f.name()),
+                Prize::Workout(w) if chosen => trf!("{} · 하는 중", "{} · now", w.name()),
+                _ => prize.name().into(),
             };
-            let note = if open {
-                trf!("제작 {}", "Art by {}", friend.author)
-            } else {
-                trf!("앞으로 {}", "{} to go", day::hm(friend.hours * 3600 - total + 59))
+            let note = match prize {
+                _ if !open => {
+                    trf!("앞으로 {}", "{} to go", day::hm(prize.seconds() - self.shown.total + 59))
+                }
+                Prize::Friend(f) => trf!("제작 {}", "Art by {}", f.author),
+                Prize::Workout(w) if !self.friend().can(*w) => tr!("아직 그림이 없어요", "No art yet").into(),
+                Prize::Workout(w) if w.hours() == 0 => tr!("처음부터", "From the start").into(),
+                Prize::Workout(w) => trf!("{}시간에 열림", "Unlocked at {}h", w.hours()),
+            };
+            let color = match (chosen, self.can(i)) {
+                (true, _) => ACCENT,
+                (_, true) => INK,
+                _ => FAINT,
             };
             p.text(&name, (x + 6, y + 150, w - 12, 22), 14, true, color, DT_CENTER);
-            p.text(&note, (x + 6, y + 172, w - 12, 18), 12, false, ui::FAINT, DT_CENTER);
+            p.text(&note, (x + 6, y + 172, w - 12, 18), 12, false, FAINT, DT_CENTER);
         }
-
-        let area @ (x, y, w, _) = card(FRIENDS.len());
-        p.frame(area, 0, unit, LINE, ui::BACK);
-        p.text("?", (x, y + 40, w, 80), 56, true, LINE, DT_CENTER);
-        p.text("To Be Opened", (x, y + 150, w, 22), 14, true, ui::FAINT, DT_CENTER);
-
-        let sum = trf!("누적 작업시간 {}", "Total work time {}", day::hm(total));
-        p.text(&sum, (24, 480, 552, 22), 14, true, ui::INK, DT_LEFT);
-        let license =
-            tr!("그림은 생성형 AI로 만들었습니다 · CC BY 4.0", "Artwork made with generative AI · CC BY 4.0");
-        p.text(license, (24, 502, 552, 20), 12, false, ui::FAINT, DT_LEFT);
-    }
-
-    /// 초점을 옮긴다. 옮기는 키가 아니면 거짓.
-    fn move_focus(&mut self, key: u16, back: bool) -> bool {
-        let n = FRIENDS.len();
-        let running = FRIENDS.iter().position(|f| f.id == self.shown.running).unwrap_or(0);
-        let Some(at) = self.focus else {
-            // 처음 누른 키는 지금 달리는 동물에 초점을 보여주기만 한다
-            let moves = matches!(key, VK_TAB | VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN);
-            self.focus = moves.then_some(running);
-            return moves;
-        };
-        let to = match key {
-            VK_TAB if back => (at + n - 1) % n,
-            VK_TAB => (at + 1) % n,
-            VK_LEFT => at.saturating_sub(1),
-            VK_RIGHT => at + 1,
-            VK_UP => at.checked_sub(COLUMNS).unwrap_or(at),
-            VK_DOWN => at + COLUMNS,
-            _ => return false,
-        };
-        self.focus = Some(if to < n { to } else { at });
-        true
+        if self.tab == Tab::Friends {
+            let area @ (x, y, w, _) = self.area(self.cards.len());
+            p.frame(area, 0, unit, LINE, BACK);
+            p.text("?", (x, y + 40, w, 80), 56, true, LINE, DT_CENTER);
+            p.text("To Be Opened", (x, y + 150, w, 22), 14, true, FAINT, DT_CENTER);
+        }
     }
 }
 
@@ -182,10 +376,52 @@ fn with_dex<R>(f: impl FnOnce(&mut Dex) -> R) -> Option<R> {
     DEX.with(|d| d.try_borrow_mut().ok()?.as_mut().map(f))
 }
 
+/// 스크롤 막대를 지금 탭과 위치에 맞추고 다시 그린다.
+fn refresh(window: HWND) {
+    let Some((height, top)) = with_dex(|d| (d.height(), d.top)) else { return };
+    unsafe {
+        let bar = GetDlgItem(window, BAR);
+        let info = SCROLLINFO {
+            cbSize: size_of::<SCROLLINFO>() as u32,
+            fMask: SIF_RANGE | SIF_PAGE | SIF_POS,
+            nMin: 0,
+            nMax: height - 1,
+            nPage: 2 * ROW as u32,
+            nPos: top,
+            nTrackPos: 0,
+        };
+        SendMessageW(bar, SBM_SETSCROLLINFO, 1, &info as *const SCROLLINFO as LPARAM);
+        ShowWindow(bar, if height > 2 * ROW { SW_SHOW } else { SW_HIDE });
+        InvalidateRect(window, null(), 0);
+    }
+}
+
+fn scroll_by(window: HWND, distance: i32) {
+    with_dex(|d| d.scroll(d.top.saturating_add(distance)));
+    refresh(window);
+}
+
+/// 누른 곳의 탭을 열거나 카드를 고른다.
+fn press(window: HWND, spot: Spot) {
+    let prize = with_dex(|d| match spot {
+        Spot::Tab(i) => {
+            d.turn(window, Tab::ALL[i]);
+            None
+        }
+        Spot::Card(i) => d.can(i).then(|| d.cards[i].prize),
+    });
+    if let Some(Some(prize)) = prize {
+        with_app(|a| a.choose(prize));
+    }
+    refresh(window);
+}
+
 unsafe extern "system" fn proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_CREATE => {
-            DEX.set(Some(Dex::new()));
+            ui::child(window, "SCROLLBAR", "", SBS_VERT as u32, BAR, (582, 56, 14, 2 * ROW - 12));
+            DEX.set(Some(Dex::new(window)));
+            refresh(window);
             SetTimer(window, 1, 1000, None);
         }
         WM_DESTROY => DEX.set(None),
@@ -198,9 +434,9 @@ unsafe extern "system" fn proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
                 });
             });
         }
-        // 화면에 보이는 분이나 동물이 바뀌었을 때만 다시 그린다
+        // 화면에 보이는 분이나 고른 것이 바뀌었을 때만 다시 그린다
         WM_TIMER => {
-            let key = |s: Shown| (s.total / 60, s.open, s.running);
+            let key = |s: Shown| Shown { total: s.total / 60, ..s };
             if with_dex(|d| key(d.shown) != key(now())) == Some(true) {
                 InvalidateRect(window, null(), 0);
             }
@@ -210,30 +446,118 @@ unsafe extern "system" fn proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
         WM_KEYDOWN => {
             let key = wp as u16;
             if matches!(key, VK_RETURN | VK_SPACE) {
-                if let Some(i) = with_dex(|d| d.focus).flatten() {
-                    choose(window, i);
+                if let Some(spot) = with_dex(|d| d.focus).flatten() {
+                    press(window, spot);
                 }
-            } else if with_dex(|d| d.move_focus(key, GetKeyState(VK_SHIFT as i32) < 0)) == Some(true) {
-                InvalidateRect(window, null(), 0);
+            } else if with_dex(|d| d.key(window, key)) == Some(true) {
+                refresh(window);
             } else {
                 return ui::default(window, msg, wp, lp);
             }
         }
+        WM_MOUSEWHEEL => scroll_by(window, -((wp >> 16) as i16 as i32) * ROW / WHEEL_DELTA as i32),
+        WM_VSCROLL => {
+            let mut info: SCROLLINFO = zeroed();
+            (info.cbSize, info.fMask) = (size_of::<SCROLLINFO>() as u32, SIF_POS | SIF_TRACKPOS);
+            SendMessageW(lp as HWND, SBM_GETSCROLLINFO, 0, &mut info as *mut SCROLLINFO as LPARAM);
+            scroll_by(
+                window,
+                match wp as u16 as i32 {
+                    SB_LINEUP => -ROW / 4,
+                    SB_LINEDOWN => ROW / 4,
+                    SB_PAGEUP => -2 * ROW,
+                    SB_PAGEDOWN => 2 * ROW,
+                    SB_THUMBTRACK => info.nTrackPos - info.nPos,
+                    SB_TOP => i32::MIN,
+                    SB_BOTTOM => i32::MAX,
+                    _ => 0,
+                },
+            );
+        }
         WM_LBUTTONUP => {
-            if let Some(i) = hit(window, lp as i16 as i32, (lp >> 16) as i16 as i32) {
+            let spot = with_dex(|d| d.hit(window, lp as i16 as i32, (lp >> 16) as i16 as i32)).flatten();
+            if let Some(spot) = spot {
                 with_dex(|d| d.focus = None);
-                choose(window, i);
+                press(window, spot);
             }
         }
         WM_SETCURSOR if lp as u16 as u32 == HTCLIENT => {
             let mut p = POINT { x: 0, y: 0 };
             GetCursorPos(&mut p);
             ScreenToClient(window, &mut p);
-            let shape = if hit(window, p.x, p.y).is_some() { IDC_HAND } else { IDC_ARROW };
+            let hit = with_dex(|d| d.hit(window, p.x, p.y)).flatten();
+            let shape = if hit.is_some() { IDC_HAND } else { IDC_ARROW };
             SetCursor(LoadCursorW(std::ptr::null_mut(), shape));
             return 1;
         }
         _ => return ui::default(window, msg, wp, lp),
     }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_move_between_tabs_and_cards() {
+        // 두 탭, 카드 8장, 다섯 번째 카드를 고른 상태
+        let go = |from, key| step(from, key, 2, 8, (0, 4));
+        let card = |i| Some(Spot::Card(i));
+        let tab = |i| Some(Spot::Tab(i));
+        for key in [VK_TAB, VK_LEFT, VK_DOWN, VK_NEXT, VK_HOME] {
+            assert_eq!(go(None, key), card(4));
+        }
+        assert_eq!((go(None, VK_ESCAPE), go(card(3), VK_ESCAPE)), (None, None));
+        assert_eq!((go(card(4), VK_TAB), go(tab(1), VK_TAB)), (tab(0), card(4)));
+        assert_eq!(
+            (go(tab(0), VK_LEFT), go(tab(0), VK_RIGHT), go(tab(1), VK_RIGHT)),
+            (tab(0), tab(1), tab(1))
+        );
+        assert_eq!(
+            (go(card(0), VK_LEFT), go(card(2), VK_RIGHT), go(card(7), VK_RIGHT)),
+            (card(0), card(3), card(7))
+        );
+        assert_eq!((go(card(1), VK_UP), go(card(4), VK_UP)), (tab(0), card(1)));
+        // 바로 아래에 카드가 없으면 그대로 있는다
+        assert_eq!((go(card(4), VK_DOWN), go(card(5), VK_DOWN)), (card(7), card(5)));
+        assert_eq!((go(card(1), VK_NEXT), go(card(2), VK_NEXT)), (card(7), card(5)));
+        assert_eq!((go(card(7), VK_PRIOR), go(card(5), VK_PRIOR)), (card(1), card(2)));
+        assert_eq!((go(card(4), VK_HOME), go(card(4), VK_END)), (card(0), card(7)));
+    }
+
+    #[test]
+    fn every_tab_is_in_unlock_order() {
+        for (i, tab) in Tab::ALL.into_iter().enumerate() {
+            assert_eq!(tab as usize, i);
+            assert!(tab.prizes().is_sorted_by_key(|p| p.seconds()) && tab.prizes().count() > 0);
+        }
+    }
+
+    #[test]
+    fn the_focused_card_is_always_in_view() {
+        let cards = |n: usize| {
+            let card = |_| Card { prize: Prize::Workout(Workout::Hike), pixels: vec![], width: 0 };
+            (0..n).map(card).collect()
+        };
+        let mut d = Dex {
+            tab: Tab::Friends,
+            cards: cards(12),
+            scale: 96,
+            top: 0,
+            focus: None,
+            shown: Shown::default(),
+        };
+        for i in [0, 11, 5, 8, 0, 3, 10] {
+            d.reveal(i);
+            let (_, y, _, h) = d.area(i);
+            assert!(y >= VIEW.1 && y + h <= VIEW.1 + VIEW.3, "{i} {y}");
+        }
+        // 빈 카드까지 다섯 줄이라 세 줄을 넘길 수 있다
+        d.scroll(i32::MAX);
+        assert_eq!(d.top, 3 * ROW);
+        (d.tab, d.cards) = (Tab::Workouts, cards(6));
+        d.scroll(i32::MAX);
+        assert_eq!(d.top, 0);
+    }
 }
