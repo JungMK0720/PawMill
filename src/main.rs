@@ -5,6 +5,7 @@
 compile_error!("Windows에서만 실행됩니다");
 
 mod dex;
+mod pick;
 mod settings;
 mod stats;
 mod system;
@@ -488,6 +489,10 @@ fn data_dir() -> PathBuf {
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "--pick") {
+        return pick::run(&args[1..]);
+    }
     let options = options();
     let testing = options.data.is_some();
     let class = wide(CLASS);
