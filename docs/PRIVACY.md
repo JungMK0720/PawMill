@@ -1,0 +1,111 @@
+# 개인정보 처리방침
+
+[English](#privacy-policy)
+
+마지막 수정: 2026-12-24
+
+총총(PawMill)은 개발자에게 아무 정보도 보내지 않습니다.
+계정, 서버, 광고, 사용 통계 수집이 없으며, 기록은 사용자 PC에 저장합니다.
+
+## 저장하는 정보
+
+기록은 `%LOCALAPPDATA%\PawMill`에 저장합니다. 실행 파일 옆에 `data` 폴더를 만들어 두면 대신 그 폴더를 씁니다.
+
+| 내용 | 파일 또는 폴더 |
+| --- | --- |
+| 작업 구간의 시작과 끝 시각, 종류(일반, 읽기, 회의) | `records.txt`, `live.txt` |
+| 직접 지운 구간 | `erased.txt` |
+| 창 위치와 크기, 고른 동물, 열린 동물 수 | `state.txt` |
+| 설정과 직접 추가한 앱 분류 규칙 | `config.txt` |
+| 여러 PC를 연동할 때 PC를 구별하는 무작위 번호 | `pc.txt` |
+| 연동한 다른 PC의 기록 사본 | `peers` 폴더 |
+
+## 읽지만 저장하지 않는 정보
+
+작업 중인지 판단하려고 아래 세 가지를 읽습니다. 판단이 끝나면 바로 버리고, 저장하거나 전송하지 않습니다.
+
+- 마지막 입력 시각
+- 맨 앞에 있는 앱의 실행 파일 경로(파일 위치)
+- 브라우저의 창 제목
+
+어떤 키를 눌렀는지와 화면 내용은 읽지도 않습니다.
+
+## 인터넷을 쓰는 때
+
+### 업데이트 확인
+
+GitHub에서 받은 앱은 하루 한 번 새 버전이 있는지 GitHub에 확인하고, 있으면 내려받습니다.
+웹사이트를 열 때처럼 GitHub가 IP 주소(인터넷 주소)를 볼 수 있습니다.
+원하지 않으면 설정에서 끌 수 있습니다. Microsoft Store에서 설치한 앱은 접속하지 않습니다.
+
+### 여러 PC 연동
+
+기본은 꺼져 있습니다. 켜면 사용자가 고른 폴더에 위 기록의 사본을 둡니다.
+앱이 동기화 서비스에 직접 접속하지는 않으며, 그 폴더를 동기화하는 서비스(예: OneDrive)의 방침을 따릅니다.
+
+## 기록과 앱을 지우는 방법
+
+- 작업 기록을 지울 때는 설정에서 `전체 삭제`를 누르세요.
+- 앱을 지울 때는 `Windows 시작 시 실행`을 켰다면 먼저 끄고, 실행 파일과 위 저장 폴더를 지우세요. 여러 PC 연동을 썼다면 고른 폴더 안의 `PawMill` 폴더도 지우세요.
+
+## 문의
+
+문의할 내용은 [GitHub 이슈](https://github.com/JungMK0720/PawMill/issues)에 남겨 주세요.
+이 방침이 바뀌면 이 문서를 고칩니다. 바뀐 내용은 GitHub에서 모두 볼 수 있습니다.
+
+---
+
+# Privacy policy
+
+[한국어](#개인정보-처리방침)
+
+Last updated: December 24, 2026
+
+PawMill sends nothing to the developer.
+There are no accounts, servers, ads, or analytics, and your records are saved on your PC.
+
+## What is saved
+
+PawMill saves its files in `%LOCALAPPDATA%\PawMill`. If you create a `data` folder next to the executable file, it uses that folder instead.
+
+| Data | File or folder |
+| --- | --- |
+| Start and end times and type of each work session (regular, reading, or meeting) | `records.txt`, `live.txt` |
+| Time ranges you erased | `erased.txt` |
+| Window position and size, chosen animal, and number of unlocked animals | `state.txt` |
+| Settings and app classification rules you added | `config.txt` |
+| Random number used to identify each PC when syncing | `pc.txt` |
+| Copies of records from other synced PCs | `peers` folder |
+
+## What is read but not saved
+
+To tell whether you are working, PawMill checks three things. It discards them right after the check without saving or sending them anywhere:
+
+- Time of your last input
+- Executable file path of the app in front
+- Window title of your browser
+
+PawMill does not read which keys you press or what is on your screen.
+
+## When PawMill uses the internet
+
+### Update checks
+
+If you downloaded PawMill from GitHub, it checks GitHub once a day for a new version and downloads it if one is available.
+As with visiting any website, GitHub can see your IP address.
+You can turn this off in settings. If you installed PawMill from the Microsoft Store, it does not connect.
+
+### Syncing across PCs
+
+This feature is off by default. When you turn it on, PawMill places a copy of the records above in the folder you choose.
+PawMill does not connect to any sync service directly. That folder follows the policy of the service that syncs it, such as OneDrive.
+
+## How to delete your data
+
+- To clear your work records, choose `Delete all` in settings.
+- To remove PawMill, turn off `Start with Windows` first if you enabled it, then delete the executable file and the folder where PawMill saves its files. If you used syncing across PCs, also delete the `PawMill` folder inside the folder you chose.
+
+## Contact
+
+If you have questions, open an issue on [GitHub](https://github.com/JungMK0720/PawMill/issues).
+When this policy changes, this document is updated, and all changes are visible on GitHub.

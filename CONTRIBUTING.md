@@ -1,0 +1,155 @@
+# 참여하기
+
+[English](#contributing-to-pawmill)
+
+총총(PawMill)은 하루에 PC로 몇 시간 작업했는지 자동으로 재는 무료 오픈소스 Windows 앱입니다. 일하는 동안 러닝머신 위에서 픽셀아트 동물이 달리고, 작업시간이 쌓이면 도감에 새 동물이 열립니다.
+
+오픈소스에 처음 참여하시는 분도 환영합니다. 아래 규칙을 가볍게 훑어보고 시작하시면 서로 시간을 아낄 수 있습니다.
+
+## 어디에 남기면 되나요?
+
+| 하려는 일 | 남기는 곳 |
+| --- | --- |
+| 버그 알리기, 기능 제안 | [이슈 페이지](https://github.com/JungMK0720/PawMill/issues/new/choose)에서 알맞은 양식을 고르세요. |
+| 캐릭터 보태기 | [docs/CHARACTERS.md](docs/CHARACTERS.md)를 보고 PR(고친 내용을 합쳐 달라는 요청)을 보내세요. 코드가 어렵다면 위 이슈 페이지에서 `캐릭터 보내기` 양식에 그림만 올리셔도 됩니다. |
+| 오타, 번역, 작은 버그 고치기 | 이슈를 열지 않고 바로 PR을 보내세요. |
+| 새 기능, 화면 변경, 새 라이브러리 | 먼저 이슈에서 이야기를 나눈 뒤 PR을 보내세요. |
+| 보안 문제 | 공개 이슈에 자세한 내용을 적지 말고 "보안 문제를 알리고 싶다"고만 남겨 주세요. 비공개로 이야기할 방법을 알려 드립니다. |
+
+한 사람이 관리하는 프로젝트라 답이 며칠 늦을 수 있습니다.
+
+## 받지 않는 것
+
+메모리를 적게 쓰고 개인정보를 모으지 않는 것이 총총의 가장 중요한 원칙입니다. 그래서 잘 만든 코드나 기능이라도 아래 내용은 받지 않습니다.
+
+- 계정, 서버, 순위표, 사용 통계를 모으는 기능
+- 누른 키, 쓴 앱의 이름, 창 제목, 화면을 저장하거나 보내는 기능
+- 작업시간을 늘리는 기능, 생산성을 평가하는 기능
+- 남의 그림이나 다른 작품의 캐릭터
+
+## PR 규칙
+
+1. 저장소를 포크(내 계정으로 복사)한 뒤 `develop`에서 따로 작업할 브랜치를 만드세요. PR도 `develop`으로 보내 주세요. `main`에는 배포할 버전만 담습니다.
+2. PR 하나에 한 가지 변경만 담으세요.
+3. 보내기 전에 아래 세 명령이 모두 통과해야 합니다. 아직 자동 검사가 없으므로 직접 실행해 주세요.
+   ```
+   cargo fmt --check
+   cargo clippy --all-targets -- -D warnings
+   cargo test
+   ```
+4. 앱을 직접 실행해 확인하세요. 화면이 달라졌다면 바꾸기 전과 후의 그림을 PR에 붙여 주세요.
+5. AI 등 도구를 써서 만든 코드도 괜찮지만, 내용을 이해하고 직접 확인한 것만 보내세요. 도구가 커밋(변경 기록)에 붙인 서명이나 공동 작성자 줄은 빼 주세요.
+6. 검토와 병합은 저장소 주인이 합니다. 수정을 부탁할 수 있고, 방향이 맞지 않으면 이유를 적고 닫을 수 있습니다.
+
+## 코드 규칙
+
+- **가볍게 만들기**: 새 라이브러리(미리 만들어 둔 코드 묶음)는 되도록 더하지 마세요. 꼭 필요하다면 이유와 메모리 변화를 PR에 적어 주세요. 창은 열 때 만들고, 닫으면 쓰던 것을 모두 해제(정리)합니다.
+- **두 언어로 쓰기**: 화면에 나오는 글은 `tr!("한국어", "English")`처럼 두 언어를 함께 적으세요. 한쪽이 어렵다면 PR에 남겨 주시면 함께 채웁니다.
+- **테스트 함께 고치기**: 시간 계산이나 기록 파일을 다루는 코드를 바꾸면 테스트도 함께 고치세요.
+- **개발 환경**: 개발과 확인에는 Rust 1.100(`x86_64-pc-windows-gnu`)을 씁니다. MSVC 도구로는 아직 확인하지 못했습니다.
+- **주석 달기**: 새 파일은 맨 위에 첫 번째 블록을, 고친 함수는 바로 위에 두 번째 블록을 다세요. `Author`에는 자기 이름이나 GitHub 아이디를 적습니다. 날짜는 `24DEC2026`처럼 일, 영문 월, 연도 순서입니다. `Purpose`는 한국어로, `Expected Effect`(기대 효과)는 영어로 써 주세요.
+
+```rust
+/*
+ * Date: 24DEC2026
+ * Author: 이름
+ * Purpose: 이 파일을 만든 목적
+ */
+
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 고친 목적
+ * Expected Effect: What gets better (in English)
+ */
+```
+
+## 라이선스
+
+PR을 보내면 아래 조건에 동의하는 것으로 봅니다. 권리는 만든 사람에게 그대로 있습니다.
+
+- 코드와 문서는 GPL-3.0([LICENSE](LICENSE))으로 공개합니다.
+- 캐릭터 그림은 CC BY 4.0(판매 허용)과 CC BY-NC 4.0(판매 금지) 중 만든 사람이 고른 것으로 공개합니다. 생성형 AI를 썼다면 그 사실을 적어 주세요.
+- 직접 만들었거나 위 라이선스로 공개할 권리가 있는 것만 보내세요.
+
+## 함께 지킬 것
+
+서로 존중하며 이야기해 주세요. 인신공격, 차별, 광고는 지웁니다. 같은 일이 반복되면 참여를 막을 수 있습니다.
+
+---
+
+# Contributing to PawMill
+
+[한국어](#참여하기)
+
+PawMill (Korean name: 총총) is a free, open-source Windows app that automatically tracks how many hours you work on your PC each day. While you work, a pixel-art animal runs on a treadmill, and new animals unlock in your collection as your hours add up.
+
+First-time contributors are welcome. Skim the short rules below before you start so we can save each other time.
+
+## Where to start
+
+| What you want to do | Where to go |
+| --- | --- |
+| Report a bug or suggest an idea | Go to [the issue page](https://github.com/JungMK0720/PawMill/issues/new/choose) and pick a form. |
+| Add a character | Follow [docs/CHARACTERS.md](docs/CHARACTERS.md#adding-a-character) and open a pull request (PR). If you don't code, upload just your image with the `Share a character` form on the issue page above. |
+| Fix typos, translations, or small bugs | Open a PR directly. No issue needed. |
+| Add a feature, change the UI, or add a library | Open an issue to talk it over before you open a PR. |
+| Report a security issue | Do not post details publicly. Open an issue that only says you want to report a security issue, and we will share a private way to talk. |
+
+One person maintains PawMill, so replies may take a few days.
+
+## What we don't accept
+
+Keeping memory usage low and collecting no personal data are our top priorities. Even if a change is well made, we don't accept:
+
+- Accounts, servers, leaderboards, or usage analytics
+- Saving or sending keystrokes, app names, window titles, or screenshots
+- Features that inflate work hours or score your productivity
+- Someone else's art or characters from other works
+
+## Pull request rules
+
+1. Fork the repository, create a new branch from `develop`, and open your PR against `develop`. Only release versions live on `main`.
+2. Keep each PR to one change.
+3. Make sure all three checks pass before you submit. We don't have automated checks yet, so run them yourself:
+   ```
+   cargo fmt --check
+   cargo clippy --all-targets -- -D warnings
+   cargo test
+   ```
+4. Run the app yourself to make sure it works. If the UI changed, attach before and after screenshots to the PR.
+5. Code written with AI or other tools is fine, as long as you understand it and checked it yourself. Remove any tool signatures or co-author lines from your commits.
+6. The maintainer reviews and merges PRs, and may ask for changes or close a PR with a reason if it doesn't fit the project.
+
+## Code guidelines
+
+- **Stay lightweight**: Avoid adding new libraries whenever possible. If you need one, explain why and note the memory impact in your PR. Create a window only when it's opened, and free everything it uses when it's closed.
+- **Write in both languages**: Wrap UI text with `tr!("한국어", "English")`. If one language is hard for you, mention it in your PR and we will fill it in together.
+- **Update tests**: If you change time calculations or record files, update the matching tests too.
+- **Toolchain**: We build and test with Rust 1.100 (`x86_64-pc-windows-gnu`). The MSVC toolchain hasn't been tested yet.
+- **Comment blocks**: Put the first block at the top of a new file and the second block right above any function you change. Write your name or GitHub handle in `Author`, and format dates in day, English month, year order like `24DEC2026`. Writing every field in English is fine.
+
+```rust
+/*
+ * Date: 24DEC2026
+ * Author: your name or GitHub handle
+ * Purpose: Why you created this file
+ */
+
+/*
+ * Fixed: 24DEC2026
+ * Purpose: Why you changed this function
+ * Expected Effect: What gets better
+ */
+```
+
+## License
+
+By opening a PR, you agree to the terms below. You keep your copyright.
+
+- Code and documentation are released under GPL-3.0 ([LICENSE](LICENSE)).
+- Character art is released under your choice of CC BY 4.0 (commercial use allowed) or CC BY-NC 4.0 (non-commercial only). If you used generative AI, say so.
+- Only submit work you created yourself or have the right to release under these terms.
+
+## How we treat each other
+
+Treat each other with respect. We remove personal attacks, discrimination, and ads, and repeat behavior may lead to a block.

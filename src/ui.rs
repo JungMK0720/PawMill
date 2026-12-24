@@ -26,6 +26,9 @@ pub const BACK: COLORREF = rgb(0xFF, 0xFB, 0xF0);
 pub const INK: COLORREF = rgb(0x3A, 0x24, 0x30);
 pub const FAINT: COLORREF = rgb(0x8A, 0x7C, 0x80);
 pub const ACCENT: COLORREF = rgb(0x1F, 0x8A, 0x84);
+/// 카드의 바탕과 테두리
+pub const PAPER: COLORREF = rgb(0xFF, 0xFF, 0xFF);
+pub const LINE: COLORREF = rgb(0xE4, 0xD8, 0xC8);
 
 /// 96 DPI 기준 (왼쪽, 위, 너비, 높이)
 pub type Area = (i32, i32, i32, i32);
@@ -279,6 +282,25 @@ impl Painter {
             FillRect(self.dc, &self.rect(area), brush);
             DeleteObject(brush);
         }
+    }
+
+    /// 모서리를 깎은 상자. 두께가 고르도록 실제 픽셀로 계산한다. `grow`는 바깥으로 키울 길이, `t`는 두께다.
+    pub fn frame(&self, area: Area, grow: i32, t: i32, line: COLORREF, fill: COLORREF) {
+        let r = self.rect(area);
+        let paint = |dx: i32, dy: i32, color| unsafe {
+            let r = RECT {
+                left: r.left - grow + dx,
+                top: r.top - grow + dy,
+                right: r.right + grow - dx,
+                bottom: r.bottom + grow - dy,
+            };
+            let brush = CreateSolidBrush(color);
+            FillRect(self.dc, &r, brush);
+            DeleteObject(brush);
+        };
+        paint(t, 0, line);
+        paint(0, t, line);
+        paint(t, t, fill);
     }
 
     /// `align`은 `DT_LEFT`, `DT_CENTER`, `DT_RIGHT` 중 하나다. 세로로는 가운데에 놓는다.

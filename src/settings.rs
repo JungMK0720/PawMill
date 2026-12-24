@@ -55,8 +55,6 @@ const RULE_ROW: i32 = 22;
 const COLUMNS: [(i32, i32); 3] = [(8, 72), (84, 116), (204, 212)];
 
 const SIDE_BACK: COLORREF = ui::rgb(0xF7, 0xF0, 0xE4);
-const LINE: COLORREF = ui::rgb(0xE4, 0xD8, 0xC8);
-const PAPER: COLORREF = ui::rgb(0xFF, 0xFF, 0xFF);
 const PICKED: COLORREF = ui::rgb(0xD8, 0xEC, 0xEA);
 const PROBLEM: COLORREF = ui::rgb(0xB8, 0x32, 0x2A);
 
@@ -552,7 +550,7 @@ fn draw(window: HWND, lp: LPARAM) {
             }
             RULE_LIST => {
                 let Some(rule) = with_view(|v| v.rules.get(row).cloned()).flatten() else { return };
-                p.fill((0, 0, W, RULE_ROW), if item.selected() { PICKED } else { PAPER });
+                p.fill((0, 0, W, RULE_ROW), if item.selected() { PICKED } else { ui::PAPER });
                 let [classes, kinds] = rule_names();
                 let words = [classes[rule.key / 3], kinds[rule.key % 3], &rule.value];
                 for (text, (x, w)) in words.into_iter().zip(COLUMNS) {
@@ -1210,7 +1208,7 @@ unsafe extern "system" fn proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
         WM_DESTROY => VIEW.set(None),
         WM_PAINT => ui::paint(window, |p| {
             p.fill((0, 0, SIDE, WINDOW.1), SIDE_BACK);
-            p.fill((SIDE, 0, 1, WINDOW.1), LINE);
+            p.fill((SIDE, 0, 1, WINDOW.1), ui::LINE);
         }),
         WM_DRAWITEM => draw(window, lp),
         WM_TIMER if wp == SAVE => commit(window),
@@ -1236,7 +1234,7 @@ unsafe extern "system" fn proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
                 SetTextColor(wp as HDC, ui::FAINT);
             } else if id == HOTKEY {
                 // 키를 받는 칸이므로 다른 입력 칸처럼 하얗게 한다
-                SetBkColor(wp as HDC, PAPER);
+                SetBkColor(wp as HDC, ui::PAPER);
                 return GetStockObject(WHITE_BRUSH) as LRESULT;
             }
             return back;

@@ -25,11 +25,12 @@ Windows와 [Rust](https://rustup.rs)가 필요합니다.
 cargo run --release
 ```
 
-`Ctrl+Alt+D`로 숨기고 다시 띄웁니다. 이 핫키는 설정에서 바꾸거나 끌 수 있습니다. 위치와 크기는 트레이 메뉴의 `위치와 크기`나 `Ctrl+Alt`를 누른 상태에서 바꿉니다. 끌면 옮겨지고, 휠이나 모서리로 75~400%까지 조절합니다.
+`Ctrl+Alt+D`로 숨기고 다시 띄웁니다. 위치와 크기는 트레이 메뉴의 `위치와 크기`나 `Ctrl+Alt`를 누른 상태에서 바꿉니다. 끌면 옮겨지고, 휠이나 모서리로 75~400%까지 조절합니다.
 
 ## 라이선스
 
 - **코드:** [GPL-3.0](LICENSE)
 - **캐릭터 그림(`art/`, `docs/cast.gif`):** [CC BY 4.0](art/LICENSE)
+- **함께 들어간 외부 코드:** [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)
 
 기본 캐릭터 그림은 생성형 AI로 만든 뒤 배경과 색을 정리한 것입니다.
