@@ -38,7 +38,7 @@ use pawmill::{
 use std::{
     cell::{Cell, RefCell},
     fs, io,
-    mem::{size_of, zeroed},
+    mem::{size_of, take, zeroed},
     path::{Path, PathBuf},
     ptr::{null, null_mut},
     time::{Duration, SystemTime},
@@ -185,6 +185,8 @@ struct App {
     store: Store,
     tracker: Tracker,
     foreground: Foreground,
+    /// 돌려줄 메모리가 있는지. 앱을 시작했거나 이 앱의 창이나 메뉴를 쓴 뒤에 참이다.
+    used: bool,
     /// 지금 달리는 동물(`state.friend()`)의 그림
     sheet: Sheet,
     surface: Surface,
@@ -227,6 +229,11 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
 }
 
 impl App {
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: 창이나 메뉴를 쓴 뒤 남는 메모리를 돌려줌
+     * Expected Effect: Memory drops back to about 2 MB once a window or menu is closed
+     */
     fn tick(&mut self) {
         let now = system::now();
         self.ticks = self.ticks.wrapping_add(1);
@@ -267,6 +274,13 @@ impl App {
             self.apply_visibility();
         }
         self.update_notice();
+
+        // 창이나 메뉴를 열면 Windows 입력기 등이 메모리에 올라와 닫은 뒤에도 남는다
+        if self.foreground.is_own() {
+            self.used = true;
+        } else if take(&mut self.used) {
+            system::give_back_memory();
+        }
     }
 
     /// 말풍선을 시간이 되면 지우고, 새로 열린 동물이 있으면 하나씩 알린다.
@@ -794,6 +808,12 @@ unsafe extern "system" fn window_proc(window: HWND, msg: u32, wp: WPARAM, lp: LP
         WM_ACTIVATE if wp as u32 & 0xFFFF == WA_INACTIVE => {
             with_app(|a| a.end_edit(true));
         }
+        // 메뉴를 열었다. 1초 안에 닫으면 `tick`이 알아채지 못하므로 여기서 적어 둔다.
+        WM_ACTIVATE => {
+            with_app(|a| a.used = true);
+            // 키보드 초점은 Windows가 맡긴다
+            return DefWindowProcW(window, msg, wp, lp);
+        }
         WM_DISPLAYCHANGE => {
             with_app(|a| a.place());
         }
@@ -988,6 +1008,7 @@ fn main() {
             store,
             tracker: Tracker::default(),
             foreground: Foreground::default(),
+            used: false,
             sheet,
             surface,
             shown: None,
@@ -1018,6 +1039,7 @@ fn main() {
         app.tray_icon();
         app.tick();
         app.apply_visibility();
+        app.used = true;
         APP.set(Some(app));
 
         SetTimer(window, TICK, 1000, None);

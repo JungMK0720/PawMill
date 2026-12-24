@@ -22,6 +22,11 @@ pub fn korean() -> bool {
     unsafe { GetUserDefaultUILanguage() & 0x3FF == 0x12 }
 }
 
+/// 지금 쓰지 않는 메모리를 Windows에 돌려준다. 다시 쓰는 부분만 필요할 때 돌아온다.
+pub fn give_back_memory() {
+    unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) };
+}
+
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
@@ -199,6 +204,11 @@ impl Foreground {
 
     pub fn title(&self) -> String {
         window_title(self.window as HWND)
+    }
+
+    /// 이 앱의 창이나 메뉴가 맨 앞에 있는지
+    pub fn is_own(&self) -> bool {
+        self.pid == std::process::id()
     }
 
     pub fn is_lock_screen(&self) -> bool {
