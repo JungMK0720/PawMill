@@ -23,6 +23,9 @@ meeting_minutes = 60
 # 하루가 바뀌는 시각(0~23)
 day_start_hour = 4
 
+# 하루 한 번 새 버전을 확인하고 다음 실행 때 적용합니다(on/off). GitHub 배포본에만 해당합니다.
+auto_update = on
+
 # 앱은 실행 파일 이름, title은 브라우저 창 제목에 든 단어입니다.
 # 같은 항목을 여러 줄 적을 수 있습니다. 제외가 다른 분류보다 우선합니다.
 exclude_title = YouTube
@@ -64,6 +67,7 @@ const BROWSERS: &[&str] = &[
 pub struct Config {
     pub limits: Limits,
     pub day_start_hour: i64,
+    pub auto_update: bool,
     exclude_app: Vec<String>,
     exclude_title: Vec<String>,
     exclude_path: Vec<String>,
@@ -85,6 +89,7 @@ impl Config {
         let mut c = Config {
             limits: Limits { general: 300, reading: 600, meeting: 3600 },
             day_start_hour: 4,
+            auto_update: true,
             exclude_app: vec![],
             exclude_title: vec![],
             exclude_path: vec![],
@@ -111,6 +116,11 @@ impl Config {
                         c.day_start_hour = h;
                     }
                 }
+                "auto_update" => match lower.as_str() {
+                    "on" => c.auto_update = true,
+                    "off" => c.auto_update = false,
+                    _ => {}
+                },
                 "exclude_app" => c.exclude_app.push(lower),
                 "exclude_title" => c.exclude_title.push(lower),
                 "exclude_path" => c.exclude_path.push(lower),
@@ -172,6 +182,13 @@ mod tests {
     fn title_rules_only_apply_to_browsers() {
         let c = Config::default();
         assert_eq!(c.classify(r"C:\VS Code\Code.exe", "youtube.ts - Code"), Class::General);
+    }
+
+    #[test]
+    fn auto_update_is_on_unless_turned_off() {
+        assert!(Config::default().auto_update && Config::parse("").auto_update);
+        assert!(!Config::parse("auto_update = OFF").auto_update);
+        assert!(!Config::parse("auto_update = off\nauto_update = maybe").auto_update);
     }
 
     #[test]
