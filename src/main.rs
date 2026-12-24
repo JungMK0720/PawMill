@@ -18,20 +18,21 @@ mod update;
 use pawmill::{
     day,
     friends::{self, FRIENDS},
-    records::{self, Store},
+    records::{self, History, Rules, Store},
     render::{self, Scene, Sheet},
     rules::{Class, Config, DEFAULT_CONFIG},
     shape::{self, Drag, Shape},
     state::State,
+    sync,
     tracker::{Mood, Tracker},
 };
 use std::{
     cell::{Cell, RefCell},
-    fs,
+    fs, io,
     mem::{size_of, zeroed},
-    path::PathBuf,
+    path::{Path, PathBuf},
     ptr::{null, null_mut},
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
 use system::{wide, Foreground};
 use windows_sys::Win32::{
@@ -45,6 +46,8 @@ const ANIMATE: usize = 1;
 const TICK: usize = 2;
 const QUIT: usize = 3;
 const HOTKEY: i32 = 1;
+/// 연동 간격(틱, 약 1초)
+const SYNC_EVERY: u32 = 300;
 /// 두 번째로 실행된 앱이 먼저 실행된 앱에 보내는 신호
 const WM_SHOW_AGAIN: u32 = WM_APP + 1;
 /// 해금 말풍선을 보여주는 시간(틱)
@@ -211,12 +214,14 @@ impl App {
         let away = self.locked || self.paused || self.foreground.is_lock_screen();
         let done = self.tracker.tick(now, system::idle_seconds(), class, away);
         let live = self.tracker.live(now);
-        if !done.is_empty() {
-            self.store.add(done);
-        }
+        self.store.add(done);
         if self.ticks.is_multiple_of(60) || live.is_empty() {
             // 실패해도 다음 분에 다시 쓴다
             let _ = self.store.save_live(&live);
+        }
+        self.store.poll(now);
+        if self.ticks % SYNC_EVERY == 1 {
+            self.store.sync(false, now);
         }
         self.mood = self.tracker.mood(now, &self.config.limits);
         self.count(now);
@@ -273,11 +278,8 @@ impl App {
 
     fn count(&mut self, now: i64) {
         let (offset, hour) = (system::utc_offset(), self.config.day_start_hour);
-        let spans = self.store.spans(&self.tracker.live(now), &self.config.limits);
-        let sum = |from| records::total_in(&spans, from, i64::MAX);
-        self.today = sum(day::day_start(now, offset, hour));
-        self.week = sum(day::week_start(now, offset, hour));
-        self.total = self.store.older_total() + sum(i64::MIN);
+        let (today, week) = (day::day_start(now, offset, hour), day::week_start(now, offset, hour));
+        (self.today, self.week, self.total) = self.store.count(&self.tracker.live(now), today, week, now);
     }
 
     /// 설정 파일이 바뀌었으면 다시 읽고, 바뀐 기준으로 지난 기록을 다시 계산한다.
@@ -290,13 +292,7 @@ impl App {
         let Ok(text) = fs::read_to_string(&path) else { return };
         self.config_time = time;
         self.config = Config::parse(&text);
-        let live = self.tracker.live(now);
-        if self.store.save_live(&live).is_ok() {
-            if let Ok(store) = Store::open(&self.dir, &self.config.limits, keep_from(now, &self.config)) {
-                // 진행 중이던 구간은 기록으로 옮겨졌고, 겹치는 부분은 한 번만 센다
-                self.store = store;
-            }
-        }
+        self.store.set_rules(rules(&self.config), now);
     }
 
     fn visible(&self) -> bool {
@@ -495,12 +491,11 @@ impl App {
 
     /// 진행 중인 기록을 마무리한다.
     fn finish(&mut self) {
-        let done = self.tracker.stop(system::now());
-        if !done.is_empty() {
-            self.store.add(done);
-        }
+        let now = system::now();
+        self.store.add(self.tracker.stop(now));
         let _ = self.store.save_live(&[]);
         update::end();
+        self.store.finish_sync(Duration::from_millis(1500), now);
     }
 }
 
@@ -521,6 +516,59 @@ fn monitor(shape: &Shape) -> (i32, i32, i32, i32) {
         GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &mut info);
         (info.rcMonitor.left, info.rcMonitor.top, info.rcMonitor.right, info.rcMonitor.bottom)
     }
+}
+
+/// 통계 창과 설정 창에서 부르는 기록 기능. 파일을 고르는 창과 안내 창은 `with_app` 바깥에서 띄운다.
+#[allow(dead_code)]
+impl App {
+    /// 전체 기간의 기록을 읽는다. 한 번 읽어 `spans(&기준)`을 여러 번 부를 수 있다.
+    /// 창을 열 때만 부르고 계산이 끝나면 버린다.
+    pub(crate) fn history(&self) -> io::Result<History> {
+        let now = system::now();
+        self.store.history(&self.tracker.live(now), now)
+    }
+
+    /// `start`부터 `end`까지(UTC 초)를 지운다. 되돌릴 수 없다.
+    pub(crate) fn clear_range(&mut self, start: i64, end: i64) -> io::Result<()> {
+        let now = system::now();
+        self.store.erase(start, end, now)?;
+        self.count(now);
+        Ok(())
+    }
+
+    pub(crate) fn clear_all(&mut self) -> io::Result<()> {
+        let now = system::now();
+        self.store.erase_all(now)?;
+        self.tracker.stop(now);
+        self.count(now);
+        Ok(())
+    }
+
+    pub(crate) fn export_backup(&self, path: &Path) -> io::Result<()> {
+        self.store.export(path, &self.tracker.live(system::now()))
+    }
+
+    /// 새로 더한 기록 수를 돌려준다. 이미 지운 시간의 기록은 더해도 세지 않는다.
+    pub(crate) fn import_backup(&mut self, path: &Path) -> io::Result<usize> {
+        let now = system::now();
+        let added = self.store.import(path, now)?;
+        self.count(now);
+        Ok(added)
+    }
+
+    pub(crate) fn export_csv(&self, path: &Path) -> io::Result<()> {
+        let spans = self.history()?.spans(&self.config.limits);
+        records::replace(path, &day::csv(&spans, system::utc_offset()))
+    }
+
+    /// 연동 상태. 메모리에 있는 값이라 폴더가 느려도 바로 읽힌다.
+    pub(crate) fn sync_status(&self) -> sync::Status {
+        self.store.sync_status().clone()
+    }
+}
+
+fn rules(config: &Config) -> Rules {
+    Rules { limits: config.limits, folder: config.sync_folder.clone() }
 }
 
 /// 이번 주와 오늘을 계산하는 데 필요한 기록만 메모리에 둔다.
@@ -725,12 +773,13 @@ fn main() {
     }
     let config = fs::read_to_string(&config_path).map_or_else(|_| Config::default(), |t| Config::parse(&t));
     let config_time = fs::metadata(&config_path).and_then(|m| m.modified()).ok();
-    let store = Store::open(&dir, &config.limits, keep_from(system::now(), &config))
+    let now = system::now();
+    let week = keep_from(now, &config);
+    let mut store = Store::open(&dir, rules(&config), week, now)
         .unwrap_or_else(|e| fail(&format!("기록을 읽을 수 없습니다.\n{}\n{e}", dir.display())));
     let state = fs::read(dir.join("state.txt")).unwrap_or_default();
     let mut state = State::parse(&String::from_utf8_lossy(&state));
-    let spans = store.spans(&[], &config.limits);
-    let unlocked = state.unlock(store.older_total() + records::total_in(&spans, i64::MIN, i64::MAX));
+    let unlocked = state.unlock(store.count(&[], week, week, now).2);
     let friend = state.friend();
     state.character = Some(friend.id.into());
     let sheet = friend.sheet().unwrap_or_else(|e| fail(&format!("캐릭터 그림을 읽을 수 없습니다.\n{e}")));
