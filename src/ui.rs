@@ -1,13 +1,13 @@
 /*
  * Date: 24DEC2026
  * Author: Jung Minkyu
- * Purpose: 도감, 통계, 설정 창이 함께 쓰는 틀
+ * Purpose: 도감, 통계, 설정, 알림 창이 함께 쓰는 틀
  *
  * 창은 열 때 만들고 닫으면 모두 해제한다.
  */
 
 use crate::{system::wide, with_app};
-use pawmill::{lang, tr};
+use pawmill::tr;
 use std::{
     mem::zeroed,
     ptr::{null, null_mut},
@@ -67,17 +67,36 @@ pub fn close(class: &str) -> bool {
     find(class).is_some_and(|w| unsafe { DestroyWindow(w) != 0 })
 }
 
+/*
+ * Fixed: 24DEC2026
+ * Purpose: 창을 만드는 일과 크기를 맞추는 일을 나눠 알림 창도 함께 씀
+ * Expected Effect: Dialogs share the same look and scaling as every other window
+ */
 /// 창을 연다. 이미 열려 있으면 앞으로 가져온다. 크기는 96 DPI 기준 안쪽 크기다.
 /// `with_app` 안에서 부르면 안 된다. 창을 만드는 동안 `proc`이 불리기 때문이다.
 pub fn open(class: &str, title: &str, width: i32, height: i32, proc: WNDPROC) -> HWND {
     let old = find(class);
-    let (class, title) = (wide(class), wide(title));
     unsafe {
         if let Some(old) = old {
             ShowWindow(old, SW_RESTORE);
             SetForegroundWindow(old);
             return old;
         }
+        let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
+        let window = create(class, title, style, null_mut(), proc);
+        if !window.is_null() {
+            fit(window, style, width, height, null_mut());
+            ShowWindow(window, SW_SHOW);
+            SetForegroundWindow(window);
+        }
+        window
+    }
+}
+
+/// 보이지 않는 창을 만든다. `owner`가 없으면 마우스가 있는 모니터에 둔다.
+pub fn create(class: &str, title: &str, style: u32, owner: HWND, proc: WNDPROC) -> HWND {
+    let (class, title) = (wide(class), wide(title));
+    unsafe {
         let instance = GetModuleHandleW(null());
         let mut wc: WNDCLASSW = zeroed();
         wc.lpfnWndProc = proc;
@@ -90,46 +109,82 @@ pub fn open(class: &str, title: &str, width: i32, height: i32, proc: WNDPROC) ->
             // 두 번째로 열 때는 이미 등록되어 있다
             DeleteObject(wc.hbrBackground);
         }
-        let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
-        let (mut area, mut p): (MONITORINFO, POINT) = (zeroed(), zeroed());
+        let (mut r, mut p): (RECT, POINT) = (zeroed(), zeroed());
         GetCursorPos(&mut p);
-        area.cbSize = size_of::<MONITORINFO>() as u32;
-        GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY), &mut area);
-        let work = area.rcWork;
-        let (x, y) = (work.left, work.top);
-        let window = CreateWindowExW(
-            WS_EX_CONTROLPARENT,
+        let mut monitor = MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY);
+        if !owner.is_null() {
+            monitor = MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST);
+        }
+        r = work_area(monitor).unwrap_or(r);
+        let (ex, none) = (WS_EX_CONTROLPARENT, null_mut());
+        CreateWindowExW(
+            ex,
             class.as_ptr(),
             title.as_ptr(),
             style,
-            x,
-            y,
+            r.left,
+            r.top,
             1,
             1,
-            null_mut(),
-            null_mut(),
+            owner,
+            none,
             instance,
             null(),
-        );
-        if window.is_null() {
-            return window;
-        }
-        // 만든 뒤에야 그 모니터의 배율을 알 수 있다
+        )
+    }
+}
+
+fn work_area(monitor: HMONITOR) -> Option<RECT> {
+    unsafe {
+        let mut info: MONITORINFO = zeroed();
+        info.cbSize = size_of::<MONITORINFO>() as u32;
+        (GetMonitorInfoW(monitor, &mut info) != 0).then_some(info.rcWork)
+    }
+}
+
+/// 안쪽 크기를 맞추고 `owner`의 가운데에, 없으면 모니터 가운데에 둔다.
+/// 만든 뒤에야 그 모니터의 배율을 알 수 있어 따로 한다.
+pub fn fit(window: HWND, style: u32, width: i32, height: i32, owner: HWND) {
+    unsafe {
         let mut r = RECT { left: 0, top: 0, right: px(window, width), bottom: px(window, height) };
         AdjustWindowRectExForDpi(&mut r, style, 0, WS_EX_CONTROLPARENT, GetDpiForWindow(window));
         let (w, h) = (r.right - r.left, r.bottom - r.top);
-        let x = x + (work.right - work.left - w) / 2;
-        let y = y + ((work.bottom - work.top - h) / 2).max(0);
+        let Some(work) = work_area(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST)) else { return };
+        let mut around = work;
+        // 최소화한 창은 화면 밖에 있다
+        if !owner.is_null() && IsIconic(owner) == 0 {
+            GetWindowRect(owner, &mut around);
+        }
+        let x = around.left + (around.right - around.left - w) / 2;
+        let y = around.top + (around.bottom - around.top - h) / 2;
+        let x = x.min(work.right - w).max(work.left);
+        let y = y.min(work.bottom - h).max(work.top);
         SetWindowPos(window, null_mut(), x, y, w, h, SWP_NOZORDER);
-        ShowWindow(window, SW_SHOW);
-        SetForegroundWindow(window);
-        window
+    }
+}
+
+/// 메시지 하나를 처리한다. 이 틀로 만든 창에서는 Tab과 Enter로 움직일 수 있게 한다.
+pub fn dispatch(msg: &MSG) {
+    unsafe {
+        let root = GetAncestor(msg.hwnd, GA_ROOT);
+        let ours = !root.is_null() && GetWindowLongPtrW(root, GWL_EXSTYLE) as u32 & WS_EX_CONTROLPARENT != 0;
+        if ours && IsDialogMessageW(root, msg) != 0 {
+            return;
+        }
+        TranslateMessage(msg);
+        DispatchMessageW(msg);
     }
 }
 
 /// 96 DPI 기준 길이를 이 창의 픽셀로 바꾼다.
 pub fn px(window: HWND, n: i32) -> i32 {
     unsafe { n * GetDpiForWindow(window).max(96) as i32 / 96 }
+}
+
+/// `px`의 반대. 글이 잘리지 않게 올림한다.
+fn units(window: HWND, pixels: i32) -> i32 {
+    let scale = px(window, 96);
+    (pixels * 96 + scale - 1) / scale
 }
 
 fn rect(window: HWND, (x, y, w, h): Area) -> RECT {
@@ -213,17 +268,6 @@ pub fn enable(window: HWND, id: i32, on: bool, next: i32) {
     }
 }
 
-/// 알림 창. `with_app` 안에서 부르면 안 된다.
-pub fn alert(window: HWND, text: &str) {
-    unsafe { MessageBoxW(window, wide(text).as_ptr(), wide(lang::name()).as_ptr(), MB_ICONWARNING) };
-}
-
-/// 되돌리기 어려운 일을 하기 전에 묻는다. 기본 버튼은 "아니요"다. `with_app` 안에서 부르면 안 된다.
-pub fn confirm(window: HWND, text: &str) -> bool {
-    let style = MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2;
-    unsafe { MessageBoxW(window, wide(text).as_ptr(), wide(lang::name()).as_ptr(), style) == IDYES }
-}
-
 /*
  * Fixed: 24DEC2026
  * Purpose: 영어 화면에는 Segoe UI를 씀. 맑은 고딕은 `\`를 원화 기호로 그림
@@ -234,6 +278,24 @@ pub fn font(window: HWND, size: i32, bold: bool) -> HFONT {
     let weight = if bold { FW_BOLD } else { FW_NORMAL } as i32;
     let (face, quality) = (wide(tr!("맑은 고딕", "Segoe UI")), CLEARTYPE_QUALITY as u32);
     unsafe { CreateFontW(-px(window, size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, quality, 0, face.as_ptr()) }
+}
+
+/// 줄을 바꿔 가며 쓸 때의 규칙. 한글도 낱말 사이에서만 줄을 바꾸고, 긴 경로는 칸에 맞춰 자른다.
+const LINES: DRAW_TEXT_FORMAT = DT_WORDBREAK | DT_EDITCONTROL | DT_NOFULLWIDTHCHARBREAK | DT_NOPREFIX;
+
+/// 너비를 `width`로 제한했을 때 글이 차지하는 크기. 모두 96 DPI 기준이다.
+pub fn text_size(window: HWND, text: &str, width: i32, size: i32, bold: bool) -> (i32, i32) {
+    unsafe {
+        let dc = GetDC(window);
+        let font = font(window, size, bold);
+        let old = SelectObject(dc, font);
+        let mut r = rect(window, (0, 0, width, 0));
+        DrawTextW(dc, wide(text).as_ptr(), -1, &mut r, LINES | DT_CALCRECT);
+        SelectObject(dc, old);
+        DeleteObject(font);
+        ReleaseDC(window, dc);
+        (units(window, r.right), units(window, r.bottom))
+    }
 }
 
 /// 깜빡이지 않게 메모리에 그린 뒤 한 번에 옮긴다. 좌표는 모두 96 DPI 기준이다.
@@ -282,6 +344,16 @@ pub struct Item {
 impl Item {
     pub fn selected(&self) -> bool {
         self.state & 1 != 0
+    }
+
+    /// 그릴 범위. 왼쪽 위가 (0, 0)이다.
+    pub fn area(&self, window: HWND) -> Area {
+        (
+            0,
+            0,
+            units(window, self.rect.right - self.rect.left),
+            units(window, self.rect.bottom - self.rect.top),
+        )
     }
 }
 
@@ -350,6 +422,18 @@ impl Painter {
             SetTextColor(self.dc, color);
             let format = align | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS;
             DrawTextW(self.dc, wide(text).as_ptr(), -1, &mut self.rect(area), format);
+            SelectObject(self.dc, old);
+            DeleteObject(font);
+        }
+    }
+
+    /// 여러 줄로 쓴다. 높이는 `text_size`로 잰다.
+    pub fn lines(&self, text: &str, area: Area, size: i32, bold: bool, color: COLORREF) {
+        unsafe {
+            let font = font(self.window, size, bold);
+            let old = SelectObject(self.dc, font);
+            SetTextColor(self.dc, color);
+            DrawTextW(self.dc, wide(text).as_ptr(), -1, &mut self.rect(area), LINES);
             SelectObject(self.dc, old);
             DeleteObject(font);
         }

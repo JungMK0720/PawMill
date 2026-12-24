@@ -8,7 +8,7 @@
  */
 
 use crate::{
-    pick,
+    dialog, pick,
     system::{self, wide},
     ui::{self, LINE, PAPER},
     with_app, App,
@@ -474,7 +474,7 @@ fn erase(window: HWND) {
         Some(Ok(x)) => x,
         Some(Err((id, why))) => {
             unsafe { SetFocus(field(id)) };
-            return ui::alert(window, &why);
+            return dialog::alert(window, &why);
         }
         None => return,
     };
@@ -489,11 +489,11 @@ fn erase(window: HWND) {
         );
     }
     text += tr!("\n이미 열린 동물은 그대로 남습니다.", "\nFriends you've already unlocked will stay.");
-    if !ui::confirm(window, &text) {
+    if !dialog::confirm(window, &text, tr!("지우기", "Delete")) {
         return;
     }
     if let Some(Err(e)) = with_app(|a| a.clear_range(range.0, range.1)) {
-        return ui::alert(window, &trf!("지우지 못했습니다.\n{e}", "Could not delete this time.\n{e}"));
+        return dialog::alert(window, &trf!("지우지 못했습니다.\n{e}", "Could not delete this time.\n{e}"));
     }
     // 남은 구간의 시각이 새로 들어가도록 고쳐 적은 것을 되돌린다
     with_stats(|s| s.show(window, s.picked, false));
@@ -504,7 +504,7 @@ fn export(window: HWND) {
     let filter = (tr!("CSV 파일", "CSV file"), "csv");
     let Some(path) = pick::save(window, tr!("CSV 내보내기", "Export CSV"), filter) else { return };
     if let Some(Err(e)) = with_app(|a| a.export_csv(&path)) {
-        ui::alert(window, &trf!("내보내지 못했습니다.\n{e}", "Could not export the file.\n{e}"));
+        dialog::alert(window, &trf!("내보내지 못했습니다.\n{e}", "Could not export the file.\n{e}"));
     }
 }
 
