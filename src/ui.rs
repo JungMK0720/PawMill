@@ -233,6 +233,44 @@ pub fn paint(window: HWND, draw: impl FnOnce(&Painter)) {
     }
 }
 
+/// 컨트롤이 그려 달라고 보내는 `DRAWITEMSTRUCT`. 이것만 쓰려고 windows-sys를 더 켜지 않는다.
+#[repr(C)]
+pub struct Item {
+    _kind: u32,
+    pub id: u32,
+    /// 목록에서 몇 번째 줄인지
+    pub row: u32,
+    _action: u32,
+    state: u32,
+    pub control: HWND,
+    dc: HDC,
+    rect: RECT,
+    _data: usize,
+}
+
+impl Item {
+    pub fn selected(&self) -> bool {
+        self.state & 1 != 0
+    }
+}
+
+/// `WM_DRAWITEM`에서 부른다. 좌표는 그릴 줄이나 컨트롤의 왼쪽 위가 기준이다. 초점 표시는 알아서 그린다.
+pub fn paint_item(window: HWND, lp: LPARAM, draw: impl FnOnce(&Painter, &Item)) {
+    const FOCUS: u32 = 0x10;
+    const HIDE_FOCUS: u32 = 0x200;
+    unsafe {
+        let item = &*(lp as *const Item);
+        let old = SaveDC(item.dc);
+        SetBkMode(item.dc, TRANSPARENT as i32);
+        OffsetViewportOrgEx(item.dc, item.rect.left, item.rect.top, null_mut());
+        draw(&Painter { window, dc: item.dc }, item);
+        RestoreDC(item.dc, old);
+        if item.state & (FOCUS | HIDE_FOCUS) == FOCUS {
+            DrawFocusRect(item.dc, &item.rect);
+        }
+    }
+}
+
 impl Painter {
     pub fn rect(&self, area: Area) -> RECT {
         rect(self.window, area)

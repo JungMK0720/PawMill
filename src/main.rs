@@ -24,6 +24,7 @@ mod update;
 use pawmill::{
     day,
     friends::{self, FRIENDS},
+    hotkey::Hotkey,
     lang,
     records::{self, History, Rules, Store},
     render::{self, Scene, Sheet},
@@ -53,7 +54,6 @@ use windows_sys::Win32::{
 const ANIMATE: usize = 1;
 const TICK: usize = 2;
 const QUIT: usize = 3;
-const HOTKEY: i32 = 1;
 /// 연동 간격(틱, 약 1초)
 const SYNC_EVERY: u32 = 300;
 /// 두 번째로 실행된 앱이 먼저 실행된 앱에 보내는 신호
@@ -62,6 +62,8 @@ const WM_SHOW_AGAIN: u32 = WM_APP + 1;
 const WM_LANGUAGE: u32 = WM_APP + 3;
 /// 해금 말풍선을 보여주는 시간(틱)
 const GREETING: u32 = 15;
+/// 핫키를 등록하지 못했다는 말풍선을 보여주는 시간(틱)
+const HOTKEY_NOTICE: u32 = 6;
 const CLASS: &str = if update::TEST { "PawMillUpdateTestWindow" } else { "PawMillWindow" };
 
 /// 화면에 올릴 그림이 담긴 비트맵
@@ -177,6 +179,8 @@ struct App {
     dir: PathBuf,
     config: Config,
     config_time: Option<SystemTime>,
+    /// 실제로 등록된 핫키. 다른 앱이 먼저 쓰고 있으면 설정과 다를 수 있다.
+    hotkey: Option<Hotkey>,
     state: State,
     store: Store,
     tracker: Tracker,
@@ -314,7 +318,7 @@ impl App {
 
     /*
      * Fixed: 24DEC2026
-     * Purpose: 저장소를 새로 열지 않고 바뀐 기준만 넘기고, 화면 언어도 바로 바꿈
+     * Purpose: 저장소를 새로 열지 않고 바뀐 기준만 넘기고, 화면 언어와 핫키도 바로 바꿈
      * Expected Effect: Changing settings can no longer lose the session in progress, and no restart is needed
      */
     /// 설정 파일이 바뀌었으면 다시 읽고, 바뀐 기준으로 지난 기록을 다시 계산한다.
@@ -326,12 +330,57 @@ impl App {
         }
         let Ok(text) = fs::read_to_string(&path) else { return };
         self.config_time = time;
+        let hotkey = self.config.hotkey;
         self.config = Config::parse(&text);
         self.store.set_rules(rules(&self.config), now);
+        if !self.set_hotkey(self.config.hotkey) && self.config.hotkey != hotkey {
+            self.hotkey_notice();
+        }
         if lang::set(self.config.language.is_english(system::korean())) {
             // 열려 있는 창은 `with_app` 바깥에서 다시 연다
             unsafe { PostMessageW(self.window, WM_LANGUAGE, 0, 0) };
         }
+    }
+
+    /// 설정 파일을 고치고 바로 반영한다. 밖에서 고친 내용을 덮어쓰지 않도록 늘 새로 읽어서 고친다.
+    fn edit_config(&mut self, change: impl FnOnce(&str) -> String) -> io::Result<()> {
+        let path = self.dir.join("config.txt");
+        let text = match fs::read_to_string(&path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => default_config(),
+            text => text?,
+        };
+        records::replace(&path, &change(&text))?;
+        // 파일 시각이 그대로일 만큼 빨리 여러 번 고쳐도 다시 읽게 한다
+        self.config_time = None;
+        self.reload_config(system::now());
+        Ok(())
+    }
+
+    /// 핫키를 바꾼다. 다른 앱이 쓰는 핫키면 쓰던 것을 그대로 두고 거짓을 돌려준다.
+    fn set_hotkey(&mut self, new: Option<Hotkey>) -> bool {
+        if new == self.hotkey {
+            return true;
+        }
+        // 핫키마다 번호가 달라야 새것을 등록한 뒤에 쓰던 것을 풀 수 있다
+        let id = |h: Hotkey| (h.modifiers << 8 | h.key as u32) as i32;
+        unsafe {
+            if let Some(h) = new {
+                if RegisterHotKey(self.window, id(h), h.modifiers | MOD_NOREPEAT, h.key as u32) == 0 {
+                    return false;
+                }
+            }
+            if let Some(h) = self.hotkey {
+                UnregisterHotKey(self.window, id(h));
+            }
+        }
+        self.hotkey = new;
+        true
+    }
+
+    fn hotkey_notice(&mut self) {
+        let text =
+            tr!("핫키가 겹쳤어요\n설정에서 바꿔 주세요", "Hotkey already in use\nChange it in Settings");
+        self.notice = Some((text.into(), self.ticks + HOTKEY_NOTICE));
     }
 
     fn visible(&self) -> bool {
@@ -456,6 +505,13 @@ impl App {
         self.reshape(shape);
         let keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
         unsafe { SetWindowPos(self.window, HWND_TOPMOST, 0, 0, 0, 0, keep) };
+    }
+
+    /// 처음 실행했을 때의 자리로 돌아간다.
+    fn home(&mut self) {
+        self.state.position = None;
+        self.place();
+        self.save_shape();
     }
 
     /// 위치나 크기를 바꾼다. 저장은 하지 않는다.
@@ -818,8 +874,8 @@ fn data_dir() -> PathBuf {
 
 /*
  * Fixed: 24DEC2026
- * Purpose: 업데이트와 파일 선택을 창을 만들기 전에 처리하고, 첫 실행 때 자동 시작 여부를 묻고, 그림 미리보기를 추가
- * Expected Effect: Helper processes stay small, new users can start the app with Windows right away, and artists can check their work without installing Rust
+ * Purpose: 업데이트와 파일 선택을 창을 만들기 전에 처리하고, 첫 실행 때 자동 시작을 묻고, 그림 미리보기와 설정한 핫키 등록을 추가
+ * Expected Effect: Helper processes stay small, new users can start the app with Windows, artists can check their work without installing Rust, and any hotkey works
  */
 fn main() {
     if update::command() {
@@ -927,6 +983,7 @@ fn main() {
             dir,
             config,
             config_time,
+            hotkey: None,
             state,
             store,
             tracker: Tracker::default(),
@@ -967,8 +1024,11 @@ fn main() {
         if options.exit_after > 0 {
             SetTimer(window, QUIT, options.exit_after * 1000, None);
         }
-        // 다른 앱이 이미 쓰는 핫키면 등록되지 않는다
-        RegisterHotKey(window, HOTKEY, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, b'D' as u32);
+        with_app(|a| {
+            if !a.set_hotkey(a.config.hotkey) {
+                a.hotkey_notice();
+            }
+        });
         WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
 
         if first_run && !testing {

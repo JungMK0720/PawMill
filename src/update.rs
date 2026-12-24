@@ -125,6 +125,24 @@ pub fn end() {
     }
 }
 
+/// 앱이 스스로 업데이트하지 않는 까닭
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Blocked {
+    /// Microsoft Store가 대신 업데이트한다
+    Store,
+    /// 서명을 확인할 키 없이 빌드했다
+    NoKey,
+}
+
+/// 자동 업데이트를 쓸 수 없는 빌드면 그 까닭을 돌려준다.
+pub fn blocked() -> Option<Blocked> {
+    let mut length = 0;
+    if unsafe { GetCurrentPackageFullName(&mut length, null_mut()) } != APPMODEL_ERROR_NO_PACKAGE {
+        return Some(Blocked::Store);
+    }
+    key().is_none().then_some(Blocked::NoKey)
+}
+
 struct Updater {
     /// 항상 같은 자리에 있어야 하는 실행 파일
     exe: PathBuf,
@@ -134,11 +152,14 @@ struct Updater {
 }
 
 impl Updater {
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: 업데이트할 수 있는지 판단하는 코드를 설정 창과 함께 씀
+     * Expected Effect: The settings window always gives the real reason why updates are off
+     */
     /// 키가 없거나 Microsoft Store로 설치했으면 `None`이고, 아무 일도 하지 않는다.
     fn here() -> Option<Updater> {
-        let key = key()?;
-        let mut length = 0;
-        if unsafe { GetCurrentPackageFullName(&mut length, null_mut()) } != APPMODEL_ERROR_NO_PACKAGE {
+        if blocked().is_some() {
             return None;
         }
         let exe = std::env::current_exe().ok()?;
@@ -146,7 +167,7 @@ impl Updater {
         if exe.parent()?.extension() == Some(OsStr::new("update")) {
             return None;
         }
-        Some(Updater::new(exe, key, Version::current()))
+        Some(Updater::new(exe, key()?, Version::current()))
     }
 
     /// `old.exe`로 실행됐을 때. 바꿀 파일은 폴더 이름에서만 알아내므로 다른 파일을 바꿀 수 없다.
@@ -701,5 +722,6 @@ mod tests {
     fn off_without_a_key() {
         let has_key = public_key(include_str!("../update.pub")).is_some();
         assert_eq!(Updater::here().is_some(), has_key);
+        assert_eq!(blocked(), (!has_key).then_some(Blocked::NoKey));
     }
 }
