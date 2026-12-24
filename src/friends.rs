@@ -57,7 +57,7 @@ pub static FRIENDS: &[Friend] = &[
     friend!("monkey", "원숭이", "Monkey", 1000, "Jung Minkyu", workouts),
     friend!("rat", "쥐", "Rat", 1500, "Jung Minkyu", workouts),
     friend!("snake", "뱀", "Snake", 2000, "Jung Minkyu"),
-    friend!("tiger", "호랑이", "Tiger", 2500, "Jung Minkyu"),
+    friend!("tiger", "호랑이", "Tiger", 2500, "Jung Minkyu", workouts),
     friend!("dragon", "용", "Dragon", 3000, "Jung Minkyu"),
 ];
 
