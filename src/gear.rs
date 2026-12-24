@@ -141,11 +141,19 @@ fn hike(c: &mut Canvas, p: &Paint, phase: i32, rest: bool) {
     }
 }
 
+/*
+ * Fixed: 25DEC2026
+ * Purpose: 나무가 오른쪽에서 들어올 때 창 끝에 테두리만 한 칸 걸려 점처럼 보이던 것을 그리지 않게 함
+ * Expected Effect: No stray dots at the right edge while a tree scrolls in
+ */
 fn pine(c: &mut Canvas, p: &Paint, x: i32, y: i32) {
     c.frame(x - 2, y - 8, x + 3, y, LINE, p.soil);
     for (top, half, rows) in [(18, 13, 11), (27, 10, 11), (35, 7, 11)] {
         for row in 0..rows {
             let w = half * (row + 2) / (rows + 1);
+            if x - w >= 149 {
+                continue;
+            }
             let y = y - top + row;
             c.rect(x - w, y, x + w + 1, y + 1, LINE);
             if row < rows - 1 {
