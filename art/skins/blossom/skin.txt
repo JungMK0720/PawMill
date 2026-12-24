@@ -1,0 +1,24 @@
+name = 벚꽃
+name_en = Blossom
+
+back = #FFF4F6
+ink = #4A2735
+faint = #8C5F70
+accent = #B23566
+paper = #FFFFFF
+line = #F0CFD9
+
+gear_metal = #C39AA8
+gear_light = #EFD3DC
+gear_dark = #8F6473
+gear_point = #E8608F
+gear_belt = #4A3440
+gear_shine = #6B4C5B
+gear_mark = #A67F8F
+gear_screen = #2E1A24
+gear_digit = #FFC4D6
+gear_label = #D08AA4
+gear_leaf = #F2A0BC
+gear_grass = #9CC97A
+gear_soil = #8A5A4E
+gear_bubble = #FFF7F9

@@ -200,6 +200,8 @@ struct App {
     sheet: Sheet,
     workout: Workout,
     surface: Surface,
+    /// 지금 스킨의 운동 기구 색
+    paint: Paint,
     shown: Option<(Scene, String)>,
     step: usize,
     ticks: u32,
@@ -526,7 +528,7 @@ impl App {
             return;
         }
         let size = (self.surface.width, self.surface.height);
-        render::draw(&self.sheet, &scene, &Paint::default(), size, self.surface.pixels());
+        render::draw(&self.sheet, &scene, &self.paint, size, self.surface.pixels());
         if bubble {
             self.surface.text(&text);
         }
@@ -1007,6 +1009,8 @@ fn main() {
     let state = fs::read(dir.join("state.txt")).unwrap_or_default();
     let mut state = State::parse(&String::from_utf8_lossy(&state));
     let unlocked = state.unlock(store.count(&[], week, week, now).2);
+    let skin = state.skin().load();
+    ui::set_colors(skin.colors);
     let friend = state.friend();
     state.character = Some(friend.id.into());
     let mut workout = state.workout();
@@ -1073,6 +1077,7 @@ fn main() {
             sheet,
             workout,
             surface,
+            paint: skin.paint,
             shown: None,
             step: 0,
             ticks: 0,

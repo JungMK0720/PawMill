@@ -19,6 +19,7 @@ use pawmill::{
     records::{total_in, Limits},
     rules::{self, By, Rule, KEYS},
     shape,
+    skin::Color,
     sync::{self, Status},
     tr, trf,
 };
@@ -54,9 +55,9 @@ const RULE_ROW: i32 = 22;
 /// 규칙 목록에서 분류, 종류, 내용이 놓이는 왼쪽과 너비
 const COLUMNS: [(i32, i32); 3] = [(8, 72), (84, 116), (204, 212)];
 
-const SIDE_BACK: COLORREF = ui::rgb(0xF7, 0xF0, 0xE4);
-const PICKED: COLORREF = ui::rgb(0xD8, 0xEC, 0xEA);
-const PROBLEM: COLORREF = ui::rgb(0xB8, 0x32, 0x2A);
+const SIDE_BACK: Color = Color::Side;
+const PICKED: Color = Color::Picked;
+const PROBLEM: Color = Color::Problem;
 
 // 왼쪽 목록의 순서
 const GENERAL: usize = 0;
@@ -1247,19 +1248,17 @@ unsafe extern "system" fn proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
             let back = ui::default(window, msg, wp, lp);
             let id = GetDlgCtrlID(lp as HWND);
             if with_view(|v| v.red.contains(&id)) == Some(true) {
-                SetTextColor(wp as HDC, PROBLEM);
+                SetTextColor(wp as HDC, ui::native(PROBLEM));
             } else if matches!(id, HINT | HOTKEY_NOTE | RULE_NOTE) || (0..3).contains(&(id - MINUTES_NOTE)) {
-                SetTextColor(wp as HDC, ui::FAINT);
+                SetTextColor(wp as HDC, ui::native(ui::FAINT));
             } else if id == HOTKEY {
                 // 키를 받는 칸이므로 다른 입력 칸처럼 하얗게 한다
-                SetBkColor(wp as HDC, ui::PAPER);
-                return GetStockObject(WHITE_BRUSH) as LRESULT;
+                return ui::brush(wp as HDC, ui::PAPER);
             }
             return back;
         }
         WM_CTLCOLORLISTBOX if GetDlgCtrlID(lp as HWND) == SIDEBAR => {
-            SetDCBrushColor(wp as HDC, SIDE_BACK);
-            return GetStockObject(DC_BRUSH) as LRESULT;
+            return ui::brush(wp as HDC, SIDE_BACK);
         }
         WM_DPICHANGED => {
             ui::default(window, msg, wp, lp);
