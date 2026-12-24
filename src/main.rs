@@ -128,10 +128,16 @@ impl Surface {
         unsafe { std::slice::from_raw_parts_mut(self.bits, self.width * self.height) }
     }
 
+    /// 글꼴을 버린다. 다음에 글자를 쓸 때 그때의 언어에 맞춰 다시 만든다.
+    fn drop_font(&mut self) {
+        unsafe { DeleteObject(self.font) };
+        self.font = null_mut();
+    }
+
     /*
      * Fixed: 24DEC2026
-     * Purpose: 정수배가 아닌 크기에서도 말풍선 안쪽만 불투명하게 만듦
-     * Expected Effect: Text stays readable and the bubble outline stays clean at every size
+     * Purpose: 정수배가 아닌 크기에서도 말풍선 안쪽만 불투명하게 만들고, 화면 언어에 맞는 글꼴을 씀
+     * Expected Effect: Text stays readable in every language and the bubble outline stays clean at every size
      */
     /// 말풍선 글자. GDI는 알파를 지우므로 쓴 뒤에 다시 불투명하게 만든다.
     fn text(&mut self, text: &str) {
@@ -139,7 +145,7 @@ impl Surface {
         let (x0, y0, x1, y1) = render::BUBBLE;
         unsafe {
             if self.font.is_null() {
-                let (height, face) = (-(at(11) as i32), wide("맑은 고딕"));
+                let (height, face) = (-(at(11) as i32), wide(lang::now().font()));
                 let (weight, quality) = (FW_NORMAL as i32, ANTIALIASED_QUALITY as u32);
                 self.font = CreateFontW(height, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, quality, 0, face.as_ptr());
             }
@@ -396,6 +402,7 @@ impl App {
             self.tray_icon();
         }
         if lang::set(self.config.language.resolve(system::language())) {
+            self.surface.drop_font();
             // 열려 있는 창은 `with_app` 바깥에서 다시 연다
             unsafe { PostMessageW(self.window, WM_LANGUAGE, 0, 0) };
         }
