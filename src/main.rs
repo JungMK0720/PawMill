@@ -314,6 +314,7 @@ impl App {
         if visible && self.mood == Mood::Run {
             if let Some(prize) = self.state.greet() {
                 self.notice = Some((prize.greeting(), self.ticks + GREETING));
+                dex::show_next(prize);
                 self.save_state();
             }
         }
@@ -335,15 +336,24 @@ impl App {
         }
     }
 
-    /// 보이는 동물을 바꾼다. 잠긴 동물은 고를 수 없다.
-    fn choose(&mut self, i: usize) {
-        let friend = &FRIENDS[i];
-        if self.state.opened(Prize::Friend(friend)) && friend.id != self.state.friend().id {
-            self.state.character = Some(friend.id.into());
-            self.save_state();
-            self.dress();
-            self.tray_icon();
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: 동물뿐 아니라 운동도 도감에서 고르게 함
+     * Expected Effect: Every kind of unlock is picked and saved the same way
+     */
+    /// 도감에서 고른 동물이나 운동으로 바꾼다. 잠긴 것은 고를 수 없다.
+    fn choose(&mut self, prize: Prize) {
+        if !self.state.opened(prize) {
+            return;
         }
+        let chosen = match prize {
+            Prize::Friend(_) => &mut self.state.character,
+            Prize::Workout(_) => &mut self.state.workout,
+        };
+        *chosen = Some(prize.id().into());
+        self.save_state();
+        self.dress();
+        self.tray_icon();
     }
 
     /// 고른 동물과 운동의 그림을 읽는다. 그 운동을 하는 그림이 없는 동물은 러닝머신에서 달린다.

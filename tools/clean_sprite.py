@@ -58,7 +58,29 @@ def align_grid(a, scale, grid=2):
     return a
 
 
-def clean(img, scale, colors, palette=None):
+def pick_palette(src, colors, keep_small):
+    """대표색 고르기. keep_small이면 작은 소품 색도 남긴다."""
+    if not keep_small:
+        q = Image.fromarray(src[None]).quantize(colors, method=Image.Quantize.MEDIANCUT, kmeans=8)
+        pal = np.array(q.getpalette()[:colors * 3], float).reshape(-1, 3)
+        return pal[np.unique(np.asarray(q))]
+    # 비슷한 색을 묶어 제곱근만큼만 세고, 마지막 네 자리는 그래도 빠진 색(말 안장의 별처럼)에 준다
+    _, inv, cnt = np.unique(src // 8, axis=0, return_inverse=True, return_counts=True)
+    inv = inv.reshape(-1)
+    mean = np.stack([np.bincount(inv, src[:, i].astype(float)) / cnt for i in range(3)], axis=1)
+    pal = pick_palette(np.repeat(mean.round().astype(np.uint8), np.ceil(np.sqrt(cnt)).astype(int), axis=0),
+                       colors - 4, False)
+    tint = np.minimum(mean[:, 0], mean[:, 2]) - mean[:, 1]  # 배경이 스민 붉은 기는 후보에서 뺀다
+    for _ in range(4):
+        far = ((mean[:, None] - pal[None]) ** 2).sum(2).min(1) * (cnt >= 4) * (tint < 6)
+        pal = np.vstack([pal, mean[far.argmax()]])
+    return pal
+
+
+# Fixed: 24DEC2026
+# Purpose: 네잎클로버나 여의주처럼 작은 소품의 명암이 한 색으로 뭉개지지 않게 keep_small을 더함
+# Expected Effect: Small accessories keep their shading, and the default output stays the same
+def clean(img, scale, colors, palette=None, keep_small=False):
     a = align_grid(np.asarray(img.convert("RGB")), scale)
     h, w = a.shape[0] // scale, a.shape[1] // scale
     blocks = a[:h * scale, :w * scale].reshape(h, scale, w, scale, 3).transpose(0, 2, 1, 3, 4)
@@ -72,10 +94,7 @@ def clean(img, scale, colors, palette=None):
 
     inner = solid & (neighbours(solid) == 8) & (pink < 25)
     edge_dark = solid & (cells.max(2) < 90) & (pink < 25)  # 외곽선 색도 팔레트에 포함
-    src = cells[inner | edge_dark].astype(np.uint8)
-    q = Image.fromarray(src[None]).quantize(colors, method=Image.Quantize.MEDIANCUT, kmeans=8)
-    pal = np.array(q.getpalette()[:colors * 3], float).reshape(-1, 3)
-    pal = pal[np.unique(np.asarray(q))]
+    pal = pick_palette(cells[inner | edge_dark].astype(np.uint8), colors, keep_small)
     if palette is not None:
         ref = np.asarray(palette.convert("RGBA"))
         pal = np.unique(ref[ref[..., 3] > 0][:, :3], axis=0).astype(float)
@@ -97,6 +116,16 @@ def clean(img, scale, colors, palette=None):
     return Image.fromarray(out)
 
 
+def save(im, path):
+    """색 번호를 쓰는 PNG로 저장한다. 보이는 것은 그대로이고 크기는 절반 이하다."""
+    a = np.asarray(im.convert("RGBA")).copy()
+    a[a[..., 3] == 0] = 0
+    colors, index = np.unique(a.reshape(-1, 4), axis=0, return_inverse=True)
+    out = Image.fromarray(index.reshape(a.shape[:2]).astype(np.uint8))
+    out.putpalette(colors[:, :3].tobytes())
+    out.save(path, optimize=True, transparency=bytes(colors[:, 3].tolist()))
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("src")
@@ -106,7 +135,7 @@ if __name__ == "__main__":
     ap.add_argument("--palette", help="색을 가져올 정리된 PNG")
     o = ap.parse_args()
     r = clean(Image.open(o.src), o.scale, o.colors, Image.open(o.palette) if o.palette else None)
-    r.save(o.dst, optimize=True)
+    save(r, o.dst)
     a = np.asarray(r).astype(int)
     v = a[a[..., 3] > 0]
     print(o.dst, r.size, "alpha", np.unique(a[..., 3]), "colors", len(np.unique(v, axis=0)),
