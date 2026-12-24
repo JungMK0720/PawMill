@@ -2,6 +2,13 @@
 
 <p align="center">하루에 PC로 몇 시간 작업했는지 자동으로 재는 무료 오픈소스 Windows 앱입니다.</p>
 
+<p align="center">
+  <a href="https://github.com/JungMK0720/PawMill/releases"><img src="https://img.shields.io/github/v/release/JungMK0720/PawMill?label=버전&color=1F8A84" alt="최신 버전"></a>
+  <img src="https://img.shields.io/badge/Windows-11-5B4A6B" alt="Windows 11">
+  <img src="https://img.shields.io/badge/메모리-약_2MB-1F8A84" alt="메모리 약 2MB">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/라이선스-GPL--3.0-E8A33D" alt="GPL-3.0"></a>
+</p>
+
 <p align="center">한국어 · <a href="README.en.md">English</a></p>
 
 <p align="center">

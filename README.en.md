@@ -2,6 +2,13 @@
 
 <p align="center">A free, open-source Windows app that automatically tracks how many hours you work on your PC each day.</p>
 
+<p align="center">
+  <a href="https://github.com/JungMK0720/PawMill/releases"><img src="https://img.shields.io/github/v/release/JungMK0720/PawMill?label=version&color=1F8A84" alt="Latest version"></a>
+  <img src="https://img.shields.io/badge/Windows-11-5B4A6B" alt="Windows 11">
+  <img src="https://img.shields.io/badge/memory-about_2_MB-1F8A84" alt="About 2 MB of memory">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-E8A33D" alt="GPL-3.0"></a>
+</p>
+
 <p align="center"><a href="README.md">한국어</a> · English</p>
 
 <p align="center">
