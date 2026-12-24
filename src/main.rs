@@ -24,9 +24,10 @@ mod update;
 
 use pawmill::{
     day,
-    friends::{self, FRIENDS},
+    friends::FRIENDS,
     hotkey::Hotkey,
     lang,
+    prize::Prize,
     records::{self, History, Rules, Store},
     render::{self, Scene, Sheet},
     rules::{default_config, Class, Config},
@@ -284,7 +285,12 @@ impl App {
         }
     }
 
-    /// 말풍선을 시간이 되면 지우고, 새로 열린 동물이 있으면 하나씩 알린다.
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: 동물뿐 아니라 새로 열린 운동도 알림
+     * Expected Effect: Users hear about every unlock, one at a time and in order
+     */
+    /// 말풍선을 시간이 되면 지우고, 새로 열린 것이 있으면 하나씩 알린다.
     fn update_notice(&mut self) {
         let visible = self.visible();
         if let Some((_, until)) = &mut self.notice {
@@ -298,8 +304,8 @@ impl App {
         }
         // 쉬는 동안은 보는 사람이 없을 수 있으므로 달릴 때 알린다
         if visible && self.mood == Mood::Run {
-            if let Some(friend) = self.state.greet() {
-                self.notice = Some((friend.greeting(), self.ticks + GREETING));
+            if let Some(prize) = self.state.greet() {
+                self.notice = Some((prize.greeting(), self.ticks + GREETING));
                 self.save_state();
             }
         }
@@ -308,7 +314,7 @@ impl App {
     /// 달리는 동물을 바꾼다. 잠긴 동물은 고를 수 없다.
     fn choose(&mut self, i: usize) {
         let friend = &FRIENDS[i];
-        if i >= self.state.open_friends || friend.id == self.state.friend().id {
+        if !self.state.opened(Prize::Friend(friend)) || friend.id == self.state.friend().id {
             return;
         }
         let Ok(sheet) = friend.sheet() else { return };
@@ -449,10 +455,17 @@ impl App {
         (0..w).contains(&x) && (top..h).contains(&y)
     }
 
+    /*
+     * Fixed: 24DEC2026
+     * Purpose: 다음에 열릴 것을 동물과 운동 가운데서 함께 고름
+     * Expected Effect: The bubble always shows the closest unlock
+     */
     fn summary(&self) -> String {
-        let next = match friends::next(self.state.open_friends, self.total) {
-            Some((name, left)) => trf!("{name}까지 {}", "{name} in {}", day::hm(left + 59)),
-            None => tr!("모두 열었어요!", "All friends unlocked!").into(),
+        let next = match self.state.next() {
+            Some(p) => {
+                trf!("{}까지 {}", "{} in {}", p.name(), day::hm(p.seconds() - self.total + 59))
+            }
+            None => tr!("모두 열었어요!", "Everything unlocked!").into(),
         };
         trf!("이번 주 {}\n{next}", "This week {}\n{next}", day::hm(self.week))
     }

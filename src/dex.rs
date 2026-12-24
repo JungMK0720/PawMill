@@ -8,7 +8,7 @@ use crate::{
     ui::{self, Area, LINE, PAPER},
     with_app,
 };
-use pawmill::{day, friends::FRIENDS, tr, trf};
+use pawmill::{day, friends::FRIENDS, prize::Prize, tr, trf};
 use std::{cell::RefCell, ptr::null};
 use windows_sys::Win32::{
     Foundation::*,
@@ -54,8 +54,11 @@ pub fn open() {
 }
 
 fn now() -> Shown {
-    with_app(|a| Shown { total: a.total, open: a.state.open_friends, running: a.state.friend().id })
-        .unwrap_or_default()
+    with_app(|a| {
+        let open = FRIENDS.iter().filter(|f| a.state.opened(Prize::Friend(f))).count();
+        Shown { total: a.total, open, running: a.state.friend().id }
+    })
+    .unwrap_or_default()
 }
 
 fn card(i: usize) -> Area {
@@ -132,7 +135,7 @@ impl Dex {
             let note = if open {
                 trf!("제작 {}", "Art by {}", friend.author)
             } else {
-                trf!("앞으로 {}", "{} to go", day::hm(friend.left(total) + 59))
+                trf!("앞으로 {}", "{} to go", day::hm(friend.hours * 3600 - total + 59))
             };
             p.text(&name, (x + 6, y + 150, w - 12, 22), 14, true, color, DT_CENTER);
             p.text(&note, (x + 6, y + 172, w - 12, 18), 12, false, ui::FAINT, DT_CENTER);
