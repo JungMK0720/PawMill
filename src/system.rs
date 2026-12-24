@@ -6,7 +6,7 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::*,
-    System::{SystemInformation::*, Threading::*, Time::SystemTimeToTzSpecificLocalTime},
+    System::{Registry::*, SystemInformation::*, Threading::*, Time::SystemTimeToTzSpecificLocalTime},
     UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
 };
 
@@ -61,6 +61,52 @@ pub fn fullscreen() -> bool {
     }
 }
 
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+
+fn autostart_command() -> Vec<u16> {
+    wide(&format!("\"{}\"", std::env::current_exe().unwrap_or_default().display()))
+}
+
+/// Windows를 켤 때 지금 이 실행 파일이 시작되도록 되어 있는지
+pub fn autostart() -> bool {
+    read_value(RUN_KEY, "PawMill").is_some_and(|v| v == autostart_command())
+}
+
+pub fn set_autostart(on: bool) -> bool {
+    write_value(RUN_KEY, "PawMill", on.then(autostart_command).as_deref())
+}
+
+fn read_value(key: &str, name: &str) -> Option<Vec<u16>> {
+    let mut buf = [0u16; 1024];
+    let mut size = size_of_val(&buf) as u32;
+    let (key, name) = (wide(key), wide(name));
+    let r = unsafe {
+        let out = buf.as_mut_ptr() as _;
+        let kind = std::ptr::null_mut();
+        RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, kind, out, &mut size)
+    };
+    (r == ERROR_SUCCESS).then(|| buf[..size as usize / 2].to_vec())
+}
+
+/// `None`이면 값을 지운다. 이미 없으면 성공으로 본다.
+fn write_value(key: &str, name: &str, value: Option<&[u16]>) -> bool {
+    let (key, name) = (wide(key), wide(name));
+    unsafe {
+        match value {
+            Some(v) => {
+                let size = size_of_val(v) as u32;
+                let data = v.as_ptr() as _;
+                RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), REG_SZ, data, size)
+                    == ERROR_SUCCESS
+            }
+            None => matches!(
+                RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr()),
+                ERROR_SUCCESS | ERROR_FILE_NOT_FOUND
+            ),
+        }
+    }
+}
+
 /// 맨 앞 창의 앱 경로. 같은 창이면 다시 묻지 않는다.
 #[derive(Default)]
 pub struct Foreground {
@@ -101,5 +147,30 @@ impl Foreground {
 
     pub fn is_lock_screen(&self) -> bool {
         self.path.to_lowercase().ends_with("\\lockapp.exe")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 실제 자동 실행 목록은 건드리지 않고 시험용 키로 확인한다.
+    #[test]
+    fn registry_value_round_trip() {
+        let key = format!(r"Software\PawMillTest{}", std::process::id());
+        let value = wide(r#""E:\폴더\pawmill.exe""#);
+        assert_eq!(read_value(&key, "PawMill"), None);
+        assert!(write_value(&key, "PawMill", Some(&value)));
+        assert_eq!(read_value(&key, "PawMill"), Some(value));
+        assert!(write_value(&key, "PawMill", None));
+        assert!(write_value(&key, "PawMill", None));
+        assert_eq!(read_value(&key, "PawMill"), None);
+        unsafe { RegDeleteKeyW(HKEY_CURRENT_USER, wide(&key).as_ptr()) };
+    }
+
+    #[test]
+    fn offset_is_a_real_time_zone() {
+        let o = utc_offset();
+        assert!((-12 * 3600..=14 * 3600).contains(&o) && o % 900 == 0, "{o}");
     }
 }

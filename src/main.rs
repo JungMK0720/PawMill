@@ -4,17 +4,23 @@
 #[cfg(not(windows))]
 compile_error!("Windows에서만 실행됩니다");
 
+mod dex;
+mod settings;
+mod stats;
 mod system;
+mod tray;
+mod ui;
 
 use pawmill::{
     day, friends,
     records::Store,
     render::{self, Scene, Sheet},
     rules::{Class, Config, DEFAULT_CONFIG},
+    state::State,
     tracker::{Mood, Tracker},
 };
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     fs,
     mem::{size_of, zeroed},
     path::PathBuf,
@@ -129,6 +135,7 @@ struct App {
     dir: PathBuf,
     config: Config,
     config_time: Option<SystemTime>,
+    state: State,
     store: Store,
     tracker: Tracker,
     foreground: Foreground,
@@ -142,6 +149,10 @@ struct App {
     week: i64,
     total: i64,
     locked: bool,
+    paused: bool,
+    /// 잠시 보여줄 말풍선과 사라질 시각(틱)
+    notice: Option<(String, u32)>,
+    tray_tip: String,
     /// 사용자가 감췄는지
     hidden: bool,
     /// 전체 화면 앱 때문에 잠시 숨었는지
@@ -151,7 +162,10 @@ struct App {
     moving: bool,
 }
 
-thread_local!(static APP: RefCell<Option<App>> = const { RefCell::new(None) });
+thread_local! {
+    static APP: RefCell<Option<App>> = const { RefCell::new(None) };
+    static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
+}
 
 /// 창 함수가 다시 불렸을 때는 건너뛴다. 이미 바깥에서 처리하고 있기 때문이다.
 fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
@@ -169,7 +183,7 @@ impl App {
         let title =
             if Config::is_browser(&self.foreground.path) { self.foreground.title() } else { String::new() };
         let class: Class = self.config.classify(&self.foreground.path, &title);
-        let away = self.locked || self.foreground.is_lock_screen();
+        let away = self.locked || self.paused || self.foreground.is_lock_screen();
         let done = self.tracker.tick(now, system::idle_seconds(), class, away);
         let live = self.tracker.live(now);
         if !done.is_empty() {
@@ -181,6 +195,10 @@ impl App {
         }
         self.mood = self.tracker.mood(now, &self.config.limits);
         self.count(now);
+        self.tray_update();
+        if self.notice.as_ref().is_some_and(|(_, until)| self.ticks >= *until) {
+            self.notice = None;
+        }
 
         let covered = system::fullscreen() && !self.moving;
         if covered != self.covered {
@@ -272,9 +290,14 @@ impl App {
     }
 
     fn draw(&mut self) {
-        let bubble = self.hovered();
+        let hovered = self.hovered();
+        let bubble = hovered || self.notice.is_some();
         let scene = Scene::new(self.mood, self.step, day::hm(self.today), bubble);
-        let text = if bubble { self.summary() } else { String::new() };
+        let text = match &self.notice {
+            Some((text, _)) => text.clone(),
+            None if hovered => self.summary(),
+            None => String::new(),
+        };
         if self.shown.as_ref().is_some_and(|(s, t)| *s == scene && *t == text) {
             return;
         }
@@ -301,16 +324,12 @@ impl App {
     /// 저장된 위치로 옮긴다. 그 모니터가 없으면 주 모니터 오른쪽 아래로 간다.
     fn place(&self) {
         let (w, h) = self.surface.size();
-        let saved = fs::read_to_string(self.dir.join("position.txt")).ok().and_then(|s| {
-            let mut n = s.split_whitespace().map(|v| v.parse::<i32>());
-            Some((n.next()?.ok()?, n.next()?.ok()?))
-        });
         unsafe {
             let on_screen = |&(x, y): &(i32, i32)| {
                 let center = POINT { x: x.saturating_add(w / 2), y: y.saturating_add(h / 2) };
                 !MonitorFromPoint(center, MONITOR_DEFAULTTONULL).is_null()
             };
-            let (x, y) = saved.filter(on_screen).unwrap_or_else(|| {
+            let (x, y) = self.state.position.filter(on_screen).unwrap_or_else(|| {
                 let mut area: RECT = zeroed();
                 SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut area as *mut RECT as _, 0);
                 (area.right - w - 24, area.bottom - h)
@@ -319,12 +338,31 @@ impl App {
         }
     }
 
-    fn save_position(&self) {
-        unsafe {
-            let mut r: RECT = zeroed();
-            GetWindowRect(self.window, &mut r);
-            let _ = fs::write(self.dir.join("position.txt"), format!("{} {}", r.left, r.top));
-        }
+    fn save_state(&self) {
+        let _ = fs::write(self.dir.join("state.txt"), self.state.to_text());
+    }
+
+    fn save_position(&mut self) {
+        let mut r: RECT = unsafe { zeroed() };
+        unsafe { GetWindowRect(self.window, &mut r) };
+        self.state.position = Some((r.left, r.top));
+        self.save_state();
+    }
+
+    /// 크기를 바꾼다. 러닝머신이 놓인 자리는 그대로 둔다.
+    fn set_scale(&mut self, scale: usize) {
+        let Some(surface) = Surface::new(scale) else { return };
+        let (old_w, old_h) = self.surface.size();
+        self.surface = surface;
+        self.shown = None;
+        let (w, h) = self.surface.size();
+        let mut r: RECT = unsafe { zeroed() };
+        unsafe { GetWindowRect(self.window, &mut r) };
+        self.state.position = Some((r.left + (old_w - w) / 2, r.top + old_h - h));
+        self.state.scale = Some(scale);
+        self.save_state();
+        self.place();
+        self.draw();
     }
 
     /// 진행 중인 기록을 마무리한다.
@@ -390,11 +428,23 @@ unsafe extern "system" fn window_proc(window: HWND, msg: u32, wp: WPARAM, lp: LP
         WM_DISPLAYCHANGE => {
             with_app(|a| a.place());
         }
+        tray::WM_TRAY => {
+            if matches!(lp as u32, WM_LBUTTONUP | WM_RBUTTONUP) {
+                tray::menu(window);
+            }
+        }
+        // 탐색기가 다시 시작되면 아이콘을 다시 만들어야 한다
+        _ if msg != 0 && msg == TASKBAR_CREATED.get() => {
+            with_app(App::tray_icon);
+        }
         WM_ENDSESSION if wp != 0 => {
             with_app(App::finish);
         }
         WM_DESTROY => {
-            with_app(App::finish);
+            with_app(|a| {
+                a.finish();
+                a.tray_remove();
+            });
             PostQuitMessage(0);
         }
         _ => return DefWindowProcW(window, msg, wp, lp),
@@ -439,9 +489,10 @@ fn data_dir() -> PathBuf {
 
 fn main() {
     let options = options();
+    let testing = options.data.is_some();
     let class = wide(CLASS);
     unsafe {
-        if options.data.is_none() {
+        if !testing {
             CreateMutexW(null(), 0, wide("Local\\PawMill").as_ptr());
             if GetLastError() == ERROR_ALREADY_EXISTS {
                 PostMessageW(FindWindowW(class.as_ptr(), null()), WM_SHOW_AGAIN, 0, 0);
@@ -456,13 +507,15 @@ fn main() {
     if let Err(e) = fs::create_dir_all(&dir) {
         fail(&format!("기록 폴더를 만들 수 없습니다.\n{}\n{e}", dir.display()));
     }
-    if !config_path.exists() {
+    let first_run = !config_path.exists();
+    if first_run {
         let _ = fs::write(&config_path, DEFAULT_CONFIG);
     }
     let config = fs::read_to_string(&config_path).map_or_else(|_| Config::default(), |t| Config::parse(&t));
     let config_time = fs::metadata(&config_path).and_then(|m| m.modified()).ok();
     let store = Store::open(&dir, &config.limits, keep_from(system::now(), &config))
         .unwrap_or_else(|e| fail(&format!("기록을 읽을 수 없습니다.\n{}\n{e}", dir.display())));
+    let state = fs::read_to_string(dir.join("state.txt")).map(|t| State::parse(&t)).unwrap_or_default();
     let sheet = Sheet::from_png(include_bytes!("../art/characters/dog/sprites.png"))
         .unwrap_or_else(|e| fail(&format!("캐릭터 그림을 읽을 수 없습니다.\n{e}")));
 
@@ -492,13 +545,15 @@ fn main() {
         if window.is_null() {
             fail("창을 만들 수 없습니다.");
         }
-        let scale = options.scale.unwrap_or((GetDpiForSystem() as usize + 48) / 96).clamp(1, 3);
+        let scale =
+            options.scale.or(state.scale).unwrap_or((GetDpiForSystem() as usize + 48) / 96).clamp(1, 3);
         let surface = Surface::new(scale).unwrap_or_else(|| fail("그림을 표시할 수 없습니다."));
         let mut app = App {
             window,
             dir,
             config,
             config_time,
+            state,
             store,
             tracker: Tracker::default(),
             foreground: Foreground::default(),
@@ -512,12 +567,17 @@ fn main() {
             week: 0,
             total: 0,
             locked: false,
+            paused: false,
+            notice: None,
+            tray_tip: String::new(),
             hidden: false,
             covered: false,
             movable: false,
             moving: false,
         };
+        TASKBAR_CREATED.set(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()));
         app.place();
+        app.tray_icon();
         app.tick();
         app.apply_visibility();
         APP.set(Some(app));
@@ -530,8 +590,21 @@ fn main() {
         RegisterHotKey(window, HOTKEY, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, b'D' as u32);
         WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
 
+        if first_run && !testing {
+            let text = wide("Windows를 켤 때 PawMill도 함께 시작할까요?\n\n매번 직접 켜지 않아도 작업시간을 잴 수 있습니다.\n나중에 트레이 메뉴에서 바꿀 수 있습니다.");
+            if MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), MB_YESNO | MB_ICONQUESTION) == IDYES {
+                system::set_autostart(true);
+            }
+        }
+
         let mut msg: MSG = zeroed();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+            // 설정 창에서 Tab으로 이동할 수 있게 한다
+            let root = GetAncestor(msg.hwnd, GA_ROOT);
+            if !root.is_null() && root != window && IsDialogMessageW(root, &msg) != 0 {
+                continue;
+            }
+            TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
     }
