@@ -63,7 +63,25 @@ impl Workout {
         }
     }
 
+    /// `workouts.png`에서 몇 번째 줄인지. 러닝머신은 기본 그림을 쓴다.
+    pub fn row(self) -> Option<usize> {
+        (self as usize).checked_sub(1)
+    }
+
     pub fn find(id: &str) -> Option<Workout> {
         Workout::ALL.into_iter().find(|w| w.id() == id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rows_follow_the_unlock_order() {
+        let rows: Vec<_> = Workout::ALL.into_iter().map(Workout::row).collect();
+        assert_eq!(rows, [None, Some(0), Some(1), Some(2), Some(3), Some(4)]);
+        assert!(Workout::ALL.is_sorted_by_key(|w| w.hours()));
+        assert!(Workout::ALL.into_iter().all(|w| Workout::find(w.id()) == Some(w)));
     }
 }

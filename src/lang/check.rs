@@ -120,6 +120,10 @@ fn english(code: &str) -> Vec<(usize, Result<String, String>)> {
         if next(1) != Some(&Token::Mark('!')) || next(2) != Some(&Token::Mark('(')) {
             continue;
         }
+        // 매크로가 자기를 다시 부르는 줄에는 문구가 없다
+        if next(3) == Some(&Token::Mark('@')) {
+            continue;
+        }
         // 문구는 모두 문자열 하나이므로 쉼표까지 두 칸씩이다
         found.push((
             *line,
@@ -221,7 +225,7 @@ fn reads_texts_from_code() {
         );
         friend!("dog", "강아지", "Dog", 0, "me")
         tr!(["가"], ["a"]);
-        macro_rules! tr { ($ko:literal) => {} }
+        macro_rules! friend { ($id:literal) => { friend!(@ $id, $ko, $en) } }
     "##;
     let found: Vec<_> = english(code).into_iter().map(|(line, t)| (line, t.ok())).collect();
     let some = |s: &str| Some(s.to_string());

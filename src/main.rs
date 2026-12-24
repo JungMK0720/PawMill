@@ -29,13 +29,14 @@ use pawmill::{
     lang,
     prize::Prize,
     records::{self, History, Rules, Store},
-    render::{self, Scene, Sheet},
+    render::{self, Paint, Scene, Sheet},
     rules::{default_config, Class, Config},
     shape::{self, Drag, Shape},
     state::State,
     sync, tr,
     tracker::{Mood, Tracker},
     trf,
+    workout::Workout,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -195,8 +196,9 @@ struct App {
     foreground: Foreground,
     /// 돌려줄 메모리가 있는지. 앱을 시작했거나 이 앱의 창이나 메뉴를 쓴 뒤에 참이다.
     used: bool,
-    /// 지금 달리는 동물(`state.friend()`)의 그림
+    /// 지금 보이는 동물의 그림과 하고 있는 운동
     sheet: Sheet,
+    workout: Workout,
     surface: Surface,
     shown: Option<(Scene, String)>,
     step: usize,
@@ -207,8 +209,8 @@ struct App {
     total: i64,
     locked: bool,
     paused: bool,
-    /// 제작자가 자기 그림을 확인하는 중인지. 시간을 재지 않고 네 동작을 차례로 보여준다.
-    preview: bool,
+    /// 제작자가 확인하고 있는 그림 파일의 내용. 시간을 재지 않고 동작을 차례로 보여준다.
+    preview: Option<Vec<u8>>,
     /// 잠시 보여줄 말풍선과 사라질 시각(틱)
     notice: Option<(String, u32)>,
     tray_tip: String,
@@ -265,9 +267,7 @@ impl App {
             self.store.sync(false, now);
         }
         self.mood = self.tracker.mood(now, &self.config.limits);
-        if self.preview {
-            self.mood = [Mood::Run, Mood::Walk, Mood::Sit, Mood::Sleep][self.ticks as usize / 4 % 4];
-        }
+        self.next_preview();
         self.count(now);
         update::tick(self.ticks, self.config.auto_update);
         // 걷는 동안의 시간은 되돌려질 수 있으므로 확정된 뒤에 연다
@@ -317,18 +317,40 @@ impl App {
         }
     }
 
-    /// 달리는 동물을 바꾼다. 잠긴 동물은 고를 수 없다.
+    /// 미리보기에서 4초마다 다음 동작으로 넘어간다.
+    fn next_preview(&mut self) {
+        let Some(png) = &self.preview else { return };
+        let turn = self.ticks as usize / 4;
+        self.mood = [Mood::Run, Mood::Walk, Mood::Sit, Mood::Sleep][turn % 4];
+        // 운동 그림이면 운동도 차례로 바꾼다
+        if self.workout != Workout::Treadmill {
+            let workout = Workout::ALL[1 + turn / 4 % 5];
+            if workout != self.workout {
+                if let Ok(sheet) = FRIENDS[0].try_on(png, workout) {
+                    (self.sheet, self.workout) = (sheet, workout);
+                }
+            }
+        }
+    }
+
+    /// 보이는 동물을 바꾼다. 잠긴 동물은 고를 수 없다.
     fn choose(&mut self, i: usize) {
         let friend = &FRIENDS[i];
-        if !self.state.opened(Prize::Friend(friend)) || friend.id == self.state.friend().id {
-            return;
+        if self.state.opened(Prize::Friend(friend)) && friend.id != self.state.friend().id {
+            self.state.character = Some(friend.id.into());
+            self.save_state();
+            self.dress();
+            self.tray_icon();
         }
-        let Ok(sheet) = friend.sheet() else { return };
-        self.sheet = sheet;
-        self.state.character = Some(friend.id.into());
-        self.save_state();
+    }
+
+    /// 고른 동물과 운동의 그림을 읽는다. 그 운동을 하는 그림이 없는 동물은 러닝머신에서 달린다.
+    fn dress(&mut self) {
+        let (friend, workout) = (self.state.friend(), self.state.workout());
+        let workout = if friend.can(workout) { workout } else { Workout::Treadmill };
+        let Ok(sheet) = friend.sheet(workout) else { return };
+        (self.sheet, self.workout) = (sheet, workout);
         self.shown = None;
-        self.tray_icon();
         self.draw();
     }
 
@@ -485,7 +507,7 @@ impl App {
     fn draw(&mut self) {
         let hovered = self.hovered();
         let bubble = hovered || self.movable || self.notice.is_some();
-        let scene = Scene::new(self.mood, self.step, day::hm(self.today), bubble);
+        let scene = Scene::new(self.workout, self.mood, self.step, day::hm(self.today), bubble);
         let scene = Scene { edit: self.movable, ..scene };
         let text = match &self.notice {
             _ if self.editing.is_some() => tr!(
@@ -504,7 +526,7 @@ impl App {
             return;
         }
         let size = (self.surface.width, self.surface.height);
-        render::draw(&self.sheet, &scene, size, self.surface.pixels());
+        render::draw(&self.sheet, &scene, &Paint::default(), size, self.surface.pixels());
         if bubble {
             self.surface.text(&text);
         }
@@ -987,13 +1009,24 @@ fn main() {
     let unlocked = state.unlock(store.count(&[], week, week, now).2);
     let friend = state.friend();
     state.character = Some(friend.id.into());
-    let sheet = match preview {
-        Some(path) => fs::read(path).map_err(|e| e.to_string()).and_then(|png| Sheet::from_png(&png)),
-        None => friend.sheet(),
-    };
+    let mut workout = state.workout();
+    if !friend.can(workout) {
+        workout = Workout::Treadmill;
+    }
+    let preview = preview.map(|path| fs::read(path).map_err(|e| e.to_string())).transpose();
+    let sheet = preview.as_ref().map_err(|e| e.clone()).and_then(|png| match png {
+        // 운동 그림이 아니면 기본 그림으로 읽고, 그것도 아니면 규격을 알려 준다
+        Some(png) => {
+            let (first, base) = (Workout::ALL[1], Sheet::from_png(png));
+            workout = if base.is_err() { first } else { Workout::Treadmill };
+            base.or_else(|e| FRIENDS[0].try_on(png, first).map_err(|_| e))
+        }
+        None => friend.sheet(workout),
+    });
     let sheet = sheet.unwrap_or_else(|e| {
         fail(&trf!("캐릭터 그림을 읽을 수 없습니다.\n{}", "Could not read the character image.\n{}", e))
     });
+    let preview = preview.ok().flatten();
 
     unsafe {
         let instance = GetModuleHandleW(null());
@@ -1038,6 +1071,7 @@ fn main() {
             foreground: Foreground::default(),
             used: false,
             sheet,
+            workout,
             surface,
             shown: None,
             step: 0,
@@ -1048,7 +1082,7 @@ fn main() {
             total: 0,
             locked: false,
             paused: preview.is_some(),
-            preview: preview.is_some(),
+            preview,
             notice: None,
             tray_tip: String::new(),
             hidden: false,
@@ -1076,7 +1110,7 @@ fn main() {
         }
         with_app(|a| {
             // 미리보기는 켜져 있는 총총의 핫키와 겹친다
-            if !a.preview && !a.set_hotkey(a.config.hotkey) {
+            if a.preview.is_none() && !a.set_hotkey(a.config.hotkey) {
                 a.hotkey_notice();
             }
         });

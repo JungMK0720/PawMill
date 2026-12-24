@@ -1,6 +1,6 @@
 name: 버그 알리기 / Report a bug
 description: 앱이 뜻대로 움직이지 않을 때 알려 주세요. / Let us know when something does not work as expected.
-labels: [bug]
+labels: ["종류 결함 · Bug"]
 body:
   - type: textarea
     id: what-happened
