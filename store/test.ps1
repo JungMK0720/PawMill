@@ -80,7 +80,11 @@ try {
     "창: $([Win]::All($dialog))"
     Assert-That ((Get-Content "$new\records.txt" -Raw).Contains("$start ")) '예전 기록을 앱 전용 폴더로 가져옴'
     Assert-That ((Get-Task) -notin 2, 4) '묻기 전에는 자동 시작이 꺼져 있음'
-    [void][Win]::PostMessageW([Win]::Child($dialog, 6), 0xF5, 0, 0)
+    [void][Win]::PostMessageW($dialog, 0x111, 6, [Win]::Child($dialog, 6))
+    Start-Sleep 5
+    "창이 닫힘: $([Win]::Find($app.Id, 'PawMillDialog') -eq [IntPtr]::Zero)"
+    Get-ChildItem $tasks -Recurse -ErrorAction SilentlyContinue | Out-String | Write-Host
+    reg query 'HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel' /s /f PawMillStartup | Out-String | Write-Host
     [void](Wait-For '자동 시작이 켜짐' { (Get-Task) -eq 2 })
     "통과 '함께 시작'을 누르면 Windows의 시작 작업이 켜짐"
     Start-Sleep 3
