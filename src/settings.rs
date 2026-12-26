@@ -1261,9 +1261,7 @@ fn click(window: HWND, id: i32) {
     match id {
         AUTOSTART => {
             if !system::set_autostart(on()) {
-                let text =
-                    tr!("자동 실행 설정을 바꾸지 못했습니다.", "Could not change the startup setting.");
-                dialog::alert(window, text);
+                dialog::alert(window, system::autostart_problem());
             }
             refresh(window, false);
         }

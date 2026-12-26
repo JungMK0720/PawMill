@@ -299,4 +299,8 @@ pub const TEXT: super::Table = &[
     ("app is the name of an exe file, title is a word in the browser window title.", "app は実行ファイルの名前、title はブラウザーのタイトルに含まれる単語です。"),
     ("You can repeat a key on several lines. Exclusions win over every other rule.", "同じ項目を何行でも書けます。除外はほかの分類より優先されます。"),
     ("Apps started from these folders are treated as games and excluded.", "次のフォルダーから起動したアプリはゲームとみなして除外します。"),
+
+    // Microsoft Store판
+    ("Could not change the startup setting.\n\nChange it in Windows Settings under Apps > Startup.", "スタートアップの設定を変更できませんでした。\n\nWindows の設定の「アプリ > スタートアップ」で変更してください。"),
+    ("I brought your records with me\n\nNew hours are saved in this app from now on, so please delete the pawmill.exe you downloaded before.\nShould I start when Windows starts?", "これまでの記録を引き継ぎました\n\nこれからの時間はこのアプリに記録されます。以前ダウンロードした pawmill.exe は削除してください。\nWindows の起動時に一緒に始めましょうか？"),
 ];

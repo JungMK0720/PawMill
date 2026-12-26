@@ -299,4 +299,8 @@ pub const TEXT: super::Table = &[
     ("app is the name of an exe file, title is a word in the browser window title.", "app 是可执行文件的名称，title 是浏览器窗口标题中的关键词。"),
     ("You can repeat a key on several lines. Exclusions win over every other rule.", "同一项目可以写多行。排除优先于其他规则。"),
     ("Apps started from these folders are treated as games and excluded.", "从以下文件夹启动的应用会被视为游戏并排除。"),
+
+    // Microsoft Store판
+    ("Could not change the startup setting.\n\nChange it in Windows Settings under Apps > Startup.", "无法更改开机启动设置。\n\n请在 Windows 设置的“应用 > 启动”中更改。"),
+    ("I brought your records with me\n\nNew hours are saved in this app from now on, so please delete the pawmill.exe you downloaded before.\nShould I start when Windows starts?", "以前的记录已经全部带过来了\n\n今后的时间会记录在这个应用中，请删除之前下载的 pawmill.exe。\n要在 Windows 启动时一起启动吗？"),
 ];

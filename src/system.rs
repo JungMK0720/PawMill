@@ -6,7 +6,8 @@
  * 읽은 앱 경로와 창 제목은 저장하지 않는다.
  */
 
-use pawmill::lang::Lang;
+use crate::packaged;
+use pawmill::{lang::Lang, tr};
 use std::{
     mem::{size_of, zeroed},
     time::{SystemTime, UNIX_EPOCH},
@@ -120,13 +121,37 @@ fn autostart_command() -> Vec<u16> {
     wide(&format!("\"{}\"", std::env::current_exe().unwrap_or_default().display()))
 }
 
+/*
+ * Fixed: 26DEC2026
+ * Purpose: 스토어판은 Windows의 시작 작업을 봄
+ * Expected Effect: The menu shows the real startup setting in the Store edition
+ */
 /// Windows를 켤 때 지금 이 실행 파일이 시작되도록 되어 있는지
 pub fn autostart() -> bool {
-    read_value(RUN_KEY, "PawMill").is_some_and(|v| v == autostart_command())
+    packaged::autostart()
+        .unwrap_or_else(|| read_value(RUN_KEY, "PawMill").is_some_and(|v| v == autostart_command()))
 }
 
+/*
+ * Fixed: 26DEC2026
+ * Purpose: 스토어판은 레지스트리 대신 Windows의 시작 작업으로 켜고 끔
+ * Expected Effect: Start with Windows works in the Store edition
+ */
 pub fn set_autostart(on: bool) -> bool {
-    write_value(RUN_KEY, "PawMill", on.then(autostart_command).as_deref())
+    packaged::set_autostart(on)
+        .unwrap_or_else(|| write_value(RUN_KEY, "PawMill", on.then(autostart_command).as_deref()))
+}
+
+/// 자동 시작을 바꾸지 못했을 때 보여 줄 글
+pub fn autostart_problem() -> &'static str {
+    if packaged::autostart().is_some() {
+        tr!(
+            "자동 실행 설정을 바꾸지 못했습니다.\n\nWindows 설정의 앱 > 시작프로그램에서 바꿔 주세요.",
+            "Could not change the startup setting.\n\nChange it in Windows Settings under Apps > Startup."
+        )
+    } else {
+        tr!("자동 실행 설정을 바꾸지 못했습니다.", "Could not change the startup setting.")
+    }
 }
 
 /// Windows에서 앱을 어둡게 보이도록 정해 두었는지
