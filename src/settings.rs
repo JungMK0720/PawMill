@@ -112,6 +112,7 @@ const SKIN: i32 = 71;
 const SKIN_NOTE: i32 = 72;
 const FOLLOW_DARK: i32 = 73;
 const SKIN_FOLDER: i32 = 74;
+const SPONSOR: i32 = 75;
 
 /// 언어 고르기의 순서
 fn languages() -> impl Iterator<Item = Language> {
@@ -122,6 +123,8 @@ const MINUTE_KEYS: [&str; 3] = ["idle_minutes", "reading_minutes", "meeting_minu
 /// 지난 7일을 다시 계산해 보여줄 기준(분)
 const COMPARED: [i64; 3] = [3, 5, 10];
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
+/// 대가 없는 후원만 받는다. 후원했다고 무언가를 열어 주면 스토어 결제를 써야 한다
+const SPONSOR_PAGE: &str = "https://github.com/sponsors/JungMK0720";
 
 // 타이머
 const REFRESH: usize = 1;
@@ -593,6 +596,11 @@ fn data_page(window: HWND) {
  * Purpose: 그림뿐 아니라 개발에도 생성형 AI를 활용했음을 밝힘
  * Expected Effect: Anyone can see how the app was made without leaving it.
  */
+/*
+ * Fixed: 26DEC2026
+ * Purpose: 후원 페이지를 여는 버튼 추가
+ * Expected Effect: Users who want to support the project can open the sponsor page. Nothing is unlocked by it.
+ */
 fn about_page(window: HWND) {
     section(window, &format!("{} {}", lang::name(), env!("CARGO_PKG_VERSION")), 56);
     let about = tr!(
@@ -602,6 +610,7 @@ fn about_page(window: HWND) {
     label(window, about, (X, 80, W));
     label(window, REPOSITORY, (X, 104, W));
     button(window, WEBSITE, tr!("GitHub에서 보기(&G)", "View on &GitHub"), (X, 134, 148));
+    button(window, SPONSOR, tr!("후원하기(&S)", "&Sponsor"), (X + 156, 134, 108));
 
     let sections = [
         (
@@ -1181,6 +1190,11 @@ fn explore(window: HWND, target: &Path) {
 
 // 메시지 처리
 
+/*
+ * Fixed: 26DEC2026
+ * Purpose: 후원 페이지를 여는 버튼 추가
+ * Expected Effect: Users who want to support the project can open the sponsor page. Nothing is unlocked by it.
+ */
 fn command(window: HWND, id: i32, code: u32) {
     // 펼친 목록에서 고르는 중에는 아직 바꾸지 않는다
     let picked = || {
@@ -1314,6 +1328,7 @@ fn click(window: HWND, id: i32) {
             }
         }
         WEBSITE => explore(window, Path::new(REPOSITORY)),
+        SPONSOR => explore(window, Path::new(SPONSOR_PAGE)),
         _ => {
             if let Some(general) = COMPARED.get((id - COMPARE) as usize) {
                 save(window, MINUTE_KEYS[0], &general.to_string());

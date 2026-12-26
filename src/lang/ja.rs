@@ -279,6 +279,7 @@ pub const TEXT: super::Table = &[
     // 설정: 정보
     ("A tiny app that measures your work time without a single click.", "クリックなしで 1 日の作業時間を測る小さなアプリです。"),
     ("View on &GitHub", "GitHub で見る(&G)"),
+    ("&Sponsor", "支援する(&S)"),
     ("Licenses", "ライセンス"),
     ("Code: GPL-3.0. Artwork: CC BY 4.0.\nGenerative AI was used for both development and artwork.", "コードは GPL-3.0、イラストは CC BY 4.0 です。\n開発とイラスト制作に生成 AI を活用しています。"),
     ("What PawMill stores", "保存するもの"),

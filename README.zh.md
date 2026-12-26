@@ -111,6 +111,10 @@
 - **代码**：请先阅读 [贡献指南](CONTRIBUTING.md#contributing-to-pawmill)（英文文档）。
 - **背景与决策**：可查看 [项目计划](docs/PLAN.md)（仅韩文）。
 
+## 赞助
+
+赞助是自愿的，不赞助也可以免费使用全部功能，赞助后也不会解锁额外的功能或动物。赞助需要 GitHub 账号，可通过 [GitHub Sponsors](https://github.com/sponsors/JungMK0720) 进行；从 1.2.1 起，也可以点击应用设置窗口`关于`中的`赞助`按钮打开同一页面。
+
 ## 许可证
 
 - **代码**：GPL-3.0（[LICENSE](LICENSE)）
