@@ -111,6 +111,10 @@ Windows と [Rust](https://rustup.rs) が必要です。
 - **コード：** 先に [コントリビューションガイド](CONTRIBUTING.md#contributing-to-pawmill)（英語）をお読みください。
 - **背景と決定事項：** [企画書](docs/PLAN.md)（韓国語のみ）をご覧ください。
 
+## 支援
+
+支援は任意で、しなくてもすべての機能を無料で利用でき、支援しても追加の機能や動物が解放されることはありません。支援にはGitHubアカウントが必要で、[GitHub Sponsors](https://github.com/sponsors/JungMK0720)から行えるほか、1.2.1以降ではアプリの設定画面にある`バージョン情報`の`支援する`ボタンからも同じページを開けます。
+
 ## ライセンス
 
 - **コード：** GPL-3.0（[LICENSE](LICENSE)）

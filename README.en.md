@@ -111,6 +111,10 @@ You need Windows and [Rust](https://rustup.rs).
 - **Code:** Read the [Contributing guide](CONTRIBUTING.md#contributing-to-pawmill) first.
 - **Background and decisions:** See the [Project plan](docs/PLAN.md) (Korean only).
 
+## Sponsoring
+
+Sponsoring is optional: every feature is free without it, and it doesn't unlock any extra features or animals. It goes through [GitHub Sponsors](https://github.com/sponsors/JungMK0720) and requires a GitHub account; starting in 1.2.1, the `Sponsor` button under `About` in the app's settings opens the same page.
+
 ## License
 
 - **Code:** GPL-3.0 ([LICENSE](LICENSE))
