@@ -16,7 +16,8 @@
     Version="0.0.0.0" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>ms-resource:Name</DisplayName>
-    <PublisherDisplayName>Jung Minkyu</PublisherDisplayName>
+    <!-- 파트너 센터에 등록된 판매자 이름과 똑같아야 올라간다 -->
+    <PublisherDisplayName>JungMK0720</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
   <Dependencies>
