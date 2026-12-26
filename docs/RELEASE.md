@@ -44,6 +44,18 @@
 
 > **되돌릴 수 없는 사항:** 문제가 있는 버전을 이미 냈다면 고쳐서 더 높은 번호로 다시 내세요. 앱은 낮은 버전으로 돌아가지 않습니다. 시작하지 못하는 버전은 각 PC에서 이전 버전으로 되돌아가고 다시 받지 않습니다.
 
+## Microsoft Store에 내기
+
+1. 버전을 올린 PR에서 `Store package` 검사가 끝나기를 기다리세요. 이 검사가 MSIX를 만들고 설치해 확인합니다.
+2. 검사를 통과하면 그 페이지의 Artifacts에서 `store-package`를 내려받아 압축을 푸세요. 보관 기간은 30일입니다.
+3. [Partner Center](https://aka.ms/submitwindowsapp)에서 앱을 열어 새 제출을 만들고, Packages에 `.msix` 파일을 올리세요. 서명은 스토어가 처리합니다.
+4. `runFullTrust`를 쓰는 이유를 물으면 일반 Windows 데스크톱 앱이라 필요하다고 적으세요.
+5. 첫 제출은 Visibility를 Private audience로 골라 본인 계정에서만 먼저 받아 보세요. 한 번 Public으로 내면 Private로 바꿀 수 없습니다.
+6. 심사는 최대 3영업일 걸립니다. 통과하면 스토어에서 설치해 자동 시작과 기록을 확인한 뒤, 새 제출에서 Public으로 바꾸세요.
+
+- `store/AppxManifest.xml`의 Identity 값은 스토어가 정한 값이므로 바꾸지 마세요.
+- PC에 Windows SDK가 있으면 `pwsh store/build.ps1`로 MSIX를 직접 만들 수도 있습니다.
+
 ## 처음 한 번만 할 일
 
 ### 서명 키 만들기

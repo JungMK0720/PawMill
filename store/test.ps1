@@ -40,7 +40,7 @@ public static class Win {
 '@
 
 function Wait-For([string]$What, [scriptblock]$Test) {
-    for ($i = 0; $i -lt 60; $i++) { $r = & $Test; if ($r -and $r -ne [IntPtr]::Zero) { return $r }; Start-Sleep -Milliseconds 500 }
+    for ($i = 0; $i -lt 60; $i++) { $r = & $Test; if ($r -is [IntPtr] ? $r -ne [IntPtr]::Zero : $r) { return $r }; Start-Sleep -Milliseconds 500 }
     throw "기다려도 되지 않음: $What"
 }
 function Assert-That([bool]$Ok, [string]$What) { if ($Ok) { "통과 $What" } else { throw "실패 $What" } }
@@ -52,6 +52,13 @@ function Stop-Store {
     $w = Wait-For '앱 창' { [Win]::Find($app.Id, 'PawMill') }
     [void][Win]::PostMessageW($w, 0x10, 0, 0)
     if (-not $app.WaitForExit(15000)) { throw '앱이 끝나지 않음' }
+}
+# 트레이 메뉴를 열고 끝에서 두 번째인 'Windows 시작 시 실행'을 고른다
+function Invoke-MenuStartup {
+    $w = Wait-For '앱 창' { [Win]::Find($app.Id, 'PawMill') }
+    [void][Win]::PostMessageW($w, 0x8002, 0, 0x205)
+    $menu = Wait-For '트레이 메뉴' { [Win]::Find($app.Id, '#32768') }
+    foreach ($key in 0x26, 0x26, 0x0D) { [void][Win]::PostMessageW($w, 0x100, $key, 0); Start-Sleep -Milliseconds 300 }
 }
 function Get-Task { (Get-ItemProperty "$tasks\PawMillStartup" -ErrorAction SilentlyContinue).State }
 
@@ -81,13 +88,14 @@ try {
     Assert-That ((Get-Content "$new\records.txt" -Raw).Contains("$start ")) '예전 기록을 앱 전용 폴더로 가져옴'
     Assert-That ((Get-Task) -notin 2, 4) '묻기 전에는 자동 시작이 꺼져 있음'
     [void][Win]::PostMessageW($dialog, 0x111, 6, [Win]::Child($dialog, 6))
-    Start-Sleep 5
-    "창이 닫힘: $([Win]::Find($app.Id, 'PawMillDialog') -eq [IntPtr]::Zero)"
-    Get-ChildItem $tasks -Recurse -ErrorAction SilentlyContinue | Out-String | Write-Host
-    reg query 'HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel' /s /f PawMillStartup | Out-String | Write-Host
     [void](Wait-For '자동 시작이 켜짐' { (Get-Task) -eq 2 })
     "통과 '함께 시작'을 누르면 Windows의 시작 작업이 켜짐"
-    Start-Sleep 3
+    Invoke-MenuStartup
+    [void](Wait-For '자동 시작이 꺼짐' { (Get-Task) -notin 2, 4 })
+    '통과 트레이 메뉴에서 끄면 꺼짐'
+    Invoke-MenuStartup
+    [void](Wait-For '자동 시작이 다시 켜짐' { (Get-Task) -eq 2 })
+    '통과 트레이 메뉴에서 다시 켜면 켜짐'
     Stop-Store
 
     Start-Store
