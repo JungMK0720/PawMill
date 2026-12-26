@@ -19,6 +19,46 @@
 
 한 사람이 관리하는 프로젝트라 답이 며칠 늦을 수 있습니다.
 
+## 처음이라면 이렇게 시작하세요
+
+아래에서 맞는 방법을 골라 시작하세요. 코드가 필요 없는 일과 코드로 참여하는 순서를 차례로 안내합니다.
+
+### 코드 없이 도울 수 있는 일
+
+- **번역**: 일본어나 중국어(간체)에서 어색한 문구는 [이슈 #66](https://github.com/JungMK0720/PawMill/issues/66)에 알려 주세요.
+- **Windows 10**: 앱을 켜 보고 결과를 [이슈 #45](https://github.com/JungMK0720/PawMill/issues/45)에 남겨 주세요.
+- **그림이나 스킨**: 위 표에 있는 양식으로 보내 주세요.
+- **도움을 기다리는 일**: [help wanted 목록](https://github.com/JungMK0720/PawMill/labels/help%20wanted)에 모아 두었습니다.
+
+맡고 싶은 이슈가 있으면 하겠다고 댓글을 남겨 주세요. 다른 사람과 일이 겹치지 않습니다.
+
+### 코드로 참여하는 순서
+
+1. Windows에 Git과 [Rust](https://rustup.rs)를 설치하세요. 다른 컴파일러는 필요 없습니다. Rust는 아래 3번의 버전을 쓰면 됩니다.
+2. GitHub에서 저장소를 포크(내 계정으로 복사)하세요. 이때 `Copy the main branch only` 체크를 꺼야 `develop`도 함께 복사됩니다. 이어서 컴퓨터로 내려받고, `develop`에서 따로 작업할 브랜치를 만드세요.
+   ```
+   git clone https://github.com/내-아이디/PawMill.git
+   cd PawMill
+   git switch develop
+   git switch -c fix/my-change
+   ```
+3. 자동 검사에서 쓰는 것과 같은 버전의 Rust 도구를 설치하고, 이 폴더에서 쓰도록 지정하세요.
+   ```
+   rustup toolchain install 1.100.1-x86_64-pc-windows-gnu --profile minimal --component rustfmt,clippy
+   rustup override set 1.100.1-x86_64-pc-windows-gnu
+   ```
+4. 시험용 폴더를 따로 지정해 실행하세요. 평소 작업 기록과 섞이지 않습니다.
+   ```
+   cargo run -- --data test-data
+   ```
+   `test-data` 폴더는 커밋(변경 내용 기록)하지 마세요.
+5. 수정이 끝나면 아래 "PR 규칙"의 세 명령을 실행하세요. 그다음 변경 내용을 커밋해 내 포크에 올리고 `develop`으로 PR을 보내세요.
+   ```
+   git push -u origin fix/my-change
+   ```
+
+진행하다 막히면 다 끝내지 못했더라도 초안 PR(`Draft`)이나 이슈로 물어봐도 됩니다.
+
 ## 받지 않는 것
 
 메모리를 적게 쓰고 개인정보를 모으지 않는 것이 총총의 가장 중요한 원칙입니다. 그래서 잘 만든 코드나 기능이라도 아래 내용은 받지 않습니다.
@@ -79,7 +119,7 @@ PR을 보내면 아래 조건에 동의하는 것으로 봅니다. 권리는 만
 
 ## 함께 지킬 것
 
-서로 존중하며 이야기해 주세요. 인신공격, 차별, 광고는 지웁니다. 같은 일이 반복되면 참여를 막을 수 있습니다.
+서로 존중하며 이야기해 주세요. 인신공격, 차별, 광고는 지웁니다. 같은 일이 반복되면 참여를 막을 수 있습니다. 자세한 내용은 [행동 규범](CODE_OF_CONDUCT.md)에 있습니다.
 
 ---
 
@@ -103,6 +143,46 @@ First-time contributors are welcome. Skim the short rules below before you start
 | Report a security issue | Do not post details in a public issue. Use the [private report form](https://github.com/JungMK0720/PawMill/security/advisories/new) instead. Only the repository owner can see your report. |
 
 One person maintains PawMill, so replies may take a few days.
+
+## Your first contribution
+
+Pick the path that fits you below. Non-code tasks come first, followed by the steps for code changes.
+
+### Ways to help without code
+
+- **Translations**: If you spot awkward Japanese or Simplified Chinese wording, let us know in [issue #66](https://github.com/JungMK0720/PawMill/issues/66).
+- **Windows 10**: Run the app and share the results in [issue #45](https://github.com/JungMK0720/PawMill/issues/45).
+- **Artwork and skins**: Send them using the form in the table above.
+- **Tasks waiting for help**: Browse the [help wanted list](https://github.com/JungMK0720/PawMill/labels/help%20wanted).
+
+If you want to take an issue, leave a comment saying so to avoid duplicate work.
+
+### Steps for code changes
+
+1. Install Git and [Rust](https://rustup.rs) on Windows. No other compiler is needed. Use the version listed in step 3.
+2. Fork this repository on GitHub. Uncheck `Copy the main branch only` so that `develop` is copied too. Then clone your fork and create a branch from `develop`.
+   ```
+   git clone https://github.com/YOUR-NAME/PawMill.git
+   cd PawMill
+   git switch develop
+   git switch -c fix/my-change
+   ```
+3. Install the same Rust version and tools that automated checks use, then set them for this folder.
+   ```
+   rustup toolchain install 1.100.1-x86_64-pc-windows-gnu --profile minimal --component rustfmt,clippy
+   rustup override set 1.100.1-x86_64-pc-windows-gnu
+   ```
+4. Run the app with a test folder so it does not mix with your regular data.
+   ```
+   cargo run -- --data test-data
+   ```
+   Do not commit the `test-data` folder.
+5. When your changes are ready, run the three commands in the "Pull request rules" section below. Then commit your changes, push them to your fork, and open a PR targeting `develop`.
+   ```
+   git push -u origin fix/my-change
+   ```
+
+If you get stuck, open a draft PR (`Draft`) or an issue to ask for help, even if your work is not finished.
 
 ## What we don't accept
 
@@ -164,4 +244,4 @@ By opening a PR, you agree to the terms below. You keep your copyright.
 
 ## How we treat each other
 
-Treat each other with respect. We remove personal attacks, discrimination, and ads, and repeat behavior may lead to a block.
+Treat each other with respect. We remove personal attacks, discrimination, and ads, and repeat behavior may lead to a block. See the [code of conduct](CODE_OF_CONDUCT.md#code-of-conduct) for details.
