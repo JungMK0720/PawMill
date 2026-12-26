@@ -102,7 +102,8 @@ try {
     Start-Sleep 4
     Assert-That ([Win]::Find($app.Id, 'PawMillDialog') -eq [IntPtr]::Zero) '두 번째부터는 묻지 않음'
     Stop-Store
-    Assert-That (Test-Path "$new\state.txt") '상태를 앱 전용 폴더에 저장함'
+    Assert-That (Test-Path "$new\config.txt") '설정을 앱 전용 폴더에 저장함'
+    Assert-That (-not (Test-Path "$env:LOCALAPPDATA\Packages\$family\LocalCache\Local\PawMill")) '기록이 두 곳으로 나뉘지 않음'
     $after = Get-FileHash "$old\*.txt"
     Assert-That (-not (Compare-Object $before $after -Property Path, Hash)) 'GitHub판의 기록은 바뀌지 않음'
     Assert-That (-not (Test-Path "$($package.InstallLocation)\pawmill.exe.update")) '스스로 업데이트하지 않음'
