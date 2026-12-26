@@ -2,7 +2,7 @@
 
 [English](#privacy-policy)
 
-마지막 수정: 2026-12-25
+마지막 수정: 2026-12-26
 
 총총(PawMill)은 개발자에게 아무 정보도 보내지 않습니다.
 계정, 서버, 광고, 사용 통계 수집이 없으며, 기록은 사용자 PC에 저장합니다.
@@ -10,6 +10,8 @@
 ## 저장하는 정보
 
 기록은 `%LOCALAPPDATA%\PawMill`에 저장합니다. 실행 파일 옆에 `data` 폴더를 만들어 두면 대신 그 폴더를 씁니다.
+
+1.2.0부터 준비 중인 Microsoft Store판은 기록을 `%LOCALAPPDATA%\Packages\JungMinkyu.PawMill_630y6xkvphn44\LocalState`에 저장합니다. 앱을 처음 실행할 때 GitHub판 기록(`%LOCALAPPDATA%\PawMill`)이 있으면 복사해 오며, 원래 기록은 그대로 둡니다.
 
 | 내용 | 파일 또는 폴더 |
 | --- | --- |
@@ -50,6 +52,7 @@ GitHub에서 받은 앱은 하루 한 번 새 버전이 있는지 GitHub에 확�
 
 - 작업 기록을 지울 때는 설정에서 `전체 삭제`를 누르세요.
 - 앱을 지울 때는 `Windows 시작 시 실행`을 켰다면 먼저 끄고, 실행 파일과 위 저장 폴더를 지우세요. 여러 PC 연동을 썼다면 고른 폴더 안의 `PawMill` 폴더도 지우세요.
+- Microsoft Store판을 제거하면 Windows가 스토어판의 기록도 함께 지웁니다. 기록을 남기려면 제거하기 전에 설정의 `데이터` 탭(영어 화면은 `Data`)에서 백업하세요.
 
 ## 문의
 
@@ -62,7 +65,7 @@ GitHub에서 받은 앱은 하루 한 번 새 버전이 있는지 GitHub에 확�
 
 [한국어](#개인정보-처리방침)
 
-Last updated: December 25, 2026
+Last updated: December 26, 2026
 
 PawMill sends nothing to the developer.
 There are no accounts, servers, ads, or analytics, and your records are saved on your PC.
@@ -70,6 +73,8 @@ There are no accounts, servers, ads, or analytics, and your records are saved on
 ## What is saved
 
 PawMill saves its files in `%LOCALAPPDATA%\PawMill`. If you create a `data` folder next to the executable file, it uses that folder instead.
+
+The Microsoft Store version (in preparation starting with 1.2.0) saves your records in `%LOCALAPPDATA%\Packages\JungMinkyu.PawMill_630y6xkvphn44\LocalState`. On first launch, it copies over any existing GitHub version records from `%LOCALAPPDATA%\PawMill` and leaves the originals untouched.
 
 | Data | File or folder |
 | --- | --- |
@@ -110,6 +115,7 @@ PawMill does not connect to any sync service directly. That folder follows the p
 
 - To clear your work records, choose `Delete all` in settings.
 - To remove PawMill, turn off `Start with Windows` first if you enabled it, then delete the executable file and the folder where PawMill saves its files. If you used syncing across PCs, also delete the `PawMill` folder inside the folder you chose.
+- When you uninstall the Microsoft Store version, Windows deletes its records along with the app. To keep them, back them up from the `Data` tab in Settings (`데이터` in Korean) before uninstalling.
 
 ## Contact
 

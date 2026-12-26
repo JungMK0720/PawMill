@@ -1,0 +1,45 @@
+# Date: 26DEC2026
+# Author: Jung Minkyu
+# Purpose: Microsoft Store에 올릴 MSIX 묶음을 만들고, 설치해서 확인
+
+name: Store package
+
+on:
+  pull_request:
+    paths: [store/**, src/**, Cargo.*, build.rs, .github/workflows/store.yml]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUSTUP_TOOLCHAIN: 1.100.1-x86_64-pc-windows-gnu
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+      - run: cargo build --locked --release
+      - name: 묶기 / Package
+        run: ./store/build.ps1
+      - name: 설치해서 확인 / Install and check
+        run: ./store/test.ps1
+      - name: 해시 / Hash
+        run: Get-FileHash target/store/*.msix | Format-List
+      # 스토어에 올릴 때 이 파일을 받아 쓴다
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-package
+          path: target/store/*.msix
+          if-no-files-found: error
+          retention-days: 30

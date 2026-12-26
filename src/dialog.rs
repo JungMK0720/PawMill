@@ -75,6 +75,16 @@ pub fn welcome() -> bool {
     show(null_mut(), text, &buttons, IDYES)
 }
 
+/// 스토어판이 GitHub판의 기록을 가져온 뒤의 인사. Windows와 함께 시작하겠다고 하면 참이다.
+pub fn moved() -> bool {
+    let text = tr!(
+        "쓰던 기록을 모두 가져왔어요\n\n이제 시간은 이 앱에 쌓여요. 전에 내려받은 pawmill.exe는 지워 주세요.\nWindows를 켤 때 저도 함께 시작할까요?",
+        "I brought your records with me\n\nNew hours are saved in this app from now on, so please delete the pawmill.exe you downloaded before.\nShould I start when Windows starts?"
+    );
+    let buttons = [(IDYES, tr!("함께 시작", "Start with Windows")), (IDNO, tr!("나중에", "Not now"))];
+    show(null_mut(), text, &buttons, IDYES)
+}
+
 /// 답할 때까지 기다린다. 그동안에도 측정은 계속된다. 닫거나 앱을 끝내면 거짓이다.
 fn show(owner: HWND, text: &str, buttons: &[(i32, &str)], main: i32) -> bool {
     let (head, body) = text.split_once('\n').unwrap_or(("", text));

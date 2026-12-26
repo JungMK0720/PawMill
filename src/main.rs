@@ -15,6 +15,7 @@ mod dex;
 mod dialog;
 mod http;
 mod look;
+mod packaged;
 mod pick;
 mod settings;
 mod stats;
@@ -967,14 +968,46 @@ fn options() -> Options {
     o
 }
 
-/// 실행 파일 옆에 `data` 폴더가 있으면 그곳에, 아니면 사용자 폴더에 저장한다.
+/// 스토어판이 아닐 때 AppData에 만드는 기록 폴더
+const HOME_FOLDER: &str = "PawMill";
+
+/*
+ * Fixed: 26DEC2026
+ * Purpose: 스토어판은 앱 전용 폴더를 쓰게 함
+ * Expected Effect: Store edition records live in one place and leave with the app
+ */
+/// 실행 파일 옆에 `data` 폴더가 있으면 그곳에, 아니면 사용자 폴더에 저장한다. 스토어판은 앱 전용 폴더만 쓴다.
 fn data_dir() -> PathBuf {
+    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default());
+    if let Some(dir) = packaged::data_dir(&local) {
+        return dir;
+    }
     let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("data")));
-    beside.filter(|p| p.is_dir()).unwrap_or_else(|| {
-        PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("PawMill")
+    beside.filter(|p| p.is_dir()).unwrap_or_else(|| local.join(HOME_FOLDER))
+}
+
+/// 스토어판을 처음 켰을 때 GitHub판의 기록을 가져온다.
+fn adopt(dir: &Path) -> bool {
+    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default());
+    if packaged::data_dir(&local).is_none() {
+        return false;
+    }
+    let old = local.join(HOME_FOLDER);
+    packaged::adopt(&old, dir).unwrap_or_else(|e| {
+        fail(&trf!(
+            "기록을 읽을 수 없습니다.\n{}\n{}",
+            "Could not read your records.\n{}\n{}",
+            old.display(),
+            e
+        ))
     })
 }
 
+/*
+ * Fixed: 26DEC2026
+ * Purpose: 스토어판을 처음 켜면 GitHub판의 기록을 먼저 가져옴
+ * Expected Effect: People who move to the Store edition keep their hours
+ */
 /*
  * Fixed: 24DEC2026
  * Purpose: 업데이트와 파일 선택을 창을 만들기 전에 처리하고, 첫 실행 때 자동 시작을 묻고, 그림 미리보기와 설정한 핫키 등록을 추가. 첫 실행 질문은 강아지가 인사하는 창으로 바꿈
@@ -1022,6 +1055,7 @@ fn main() {
             e
         ));
     }
+    let adopted = !testing && adopt(&dir);
     let first_run = !config_path.exists();
     if first_run {
         let _ = fs::write(&config_path, default_config());
@@ -1154,7 +1188,7 @@ fn main() {
         });
         WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
 
-        if first_run && !testing && dialog::welcome() {
+        if !testing && (adopted && dialog::moved() || first_run && dialog::welcome()) {
             system::set_autostart(true);
         }
 

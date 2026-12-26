@@ -111,6 +111,10 @@ Windows와 [Rust](https://rustup.rs)가 필요합니다.
 - **코드:** 먼저 [참여 안내](CONTRIBUTING.md)를 읽어 주세요.
 - **만든 이유와 결정한 내용:** [기획서](docs/PLAN.md)에 정리해 두었습니다(한국어로만 있음).
 
+## 후원
+
+후원은 선택 사항이라 하지 않아도 모든 기능을 무료로 쓸 수 있으며, 후원한다고 해서 추가 기능이나 동물이 열리지는 않습니다. GitHub 계정이 있어야 [GitHub Sponsors](https://github.com/sponsors/JungMK0720)에서 후원할 수 있고, 1.2.1부터는 앱 설정 창의 `정보`에 있는 `후원하기` 버튼으로도 같은 페이지를 열 수 있습니다.
+
 ## 라이선스
 
 - **코드:** GPL-3.0 ([LICENSE](LICENSE))
