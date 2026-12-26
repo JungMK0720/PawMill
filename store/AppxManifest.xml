@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Date: 26DEC2026
+  Author: Jung Minkyu
+  Purpose: Microsoft Store판 묶음의 이름, 언어, 자동 시작 작업
+
+  Version은 store/build.ps1이 Cargo.toml의 버전으로 채운다. Identity는 스토어가 정해 준 값이라 바꾸면 안 된다.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop rescap">
+  <Identity Name="JungMinkyu.PawMill" Publisher="CN=B5E52212-4F92-41F9-9789-2045A71EC480"
+    Version="0.0.0.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>ms-resource:Name</DisplayName>
+    <PublisherDisplayName>Jung Minkyu</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-US" />
+    <Resource Language="ko-KR" />
+    <Resource Language="ja-JP" />
+    <Resource Language="zh-Hans" />
+  </Resources>
+  <Applications>
+    <Application Id="PawMill" Executable="pawmill.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="ms-resource:Name" Description="ms-resource:About"
+        BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- 처음에는 꺼 두고, 앱이 물어본 뒤에 켠다 -->
+        <desktop:Extension Category="windows.startupTask" Executable="pawmill.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="PawMillStartup" Enabled="false" DisplayName="ms-resource:Name" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <!-- 다른 창 위에 동물을 띄우고 마지막 입력 시각을 읽는 일반 Windows 앱에 필요하다 -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

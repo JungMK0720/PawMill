@@ -178,9 +178,7 @@ pub fn menu(window: HWND) {
         SETTINGS => settings::open(),
         AUTOSTART => {
             if !system::set_autostart(!autostart) {
-                let text =
-                    tr!("자동 실행 설정을 바꾸지 못했습니다.", "Could not change the startup setting.");
-                dialog::alert(null_mut(), text);
+                dialog::alert(null_mut(), system::autostart_problem());
             }
         }
         EXIT => {
