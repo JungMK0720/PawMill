@@ -65,6 +65,10 @@
  */
 ```
 
+## 기여는 자원봉사로 받습니다
+
+총총은 많은 사람이 무료로 편하게 쓰는 타이머가 되길 바라며 만든 오픈소스 프로젝트여서, 코드, 그림, 스킨, 번역 등 모든 기여를 자원봉사로만 받고 비용은 드리지 않습니다. 원하는 것이 있다면 아래 라이선스 안에서 자유롭게 고치고 새로 만드셔도 됩니다. 비용을 받고 하고 싶은 일은 이 저장소와 별개로 본인 프로젝트에서 하시면 되며, 배포할 때 코드는 GPL-3.0에 따라 소스를 공개하고 기본 그림은 CC BY 4.0에 따라 출처를 표시해 주세요.
+
 ## 라이선스
 
 PR을 보내면 아래 조건에 동의하는 것으로 봅니다. 권리는 만든 사람에게 그대로 있습니다.
@@ -145,6 +149,10 @@ Keeping memory usage low and collecting no personal data are our top priorities.
  * Expected Effect: What gets better
  */
 ```
+
+## Contributions are volunteer-only
+
+PawMill is an open-source project built to be a free, easy-to-use timer for everyone, so all contributions (code, art, skins, translations, and more) are volunteer-only and unpaid. If you want to change something or build something new, you are free to do so under the licenses below. If you want to do paid work, please keep it separate as your own project and follow the license terms: when you distribute it, share the source for any code (GPL-3.0) and give credit for the default artwork (CC BY 4.0).
 
 ## License
 
