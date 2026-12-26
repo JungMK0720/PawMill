@@ -49,13 +49,13 @@ function Start-Store {
     $script:app = Wait-For '앱이 켜짐' { Get-Process pawmill -ErrorAction SilentlyContinue | Select-Object -First 1 }
 }
 function Stop-Store {
-    $w = Wait-For '앱 창' { [Win]::Find($app.Id, 'PawMill') }
+    $w = Wait-For '앱 창' { [Win]::Find($app.Id, 'PawMillWindow') }
     [void][Win]::PostMessageW($w, 0x10, 0, 0)
     if (-not $app.WaitForExit(15000)) { throw '앱이 끝나지 않음' }
 }
 # 트레이 메뉴를 열고 끝에서 두 번째인 'Windows 시작 시 실행'을 고른다
 function Invoke-MenuStartup {
-    $w = Wait-For '앱 창' { [Win]::Find($app.Id, 'PawMill') }
+    $w = Wait-For '앱 창' { [Win]::Find($app.Id, 'PawMillWindow') }
     [void][Win]::PostMessageW($w, 0x8002, 0, 0x205)
     $menu = Wait-For '트레이 메뉴' { [Win]::Find($app.Id, '#32768') }
     foreach ($key in 0x26, 0x26, 0x0D) { [void][Win]::PostMessageW($w, 0x100, $key, 0); Start-Sleep -Milliseconds 300 }
