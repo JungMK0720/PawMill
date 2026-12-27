@@ -88,7 +88,7 @@
 - **네 언어로 쓰기**: 앱은 네 언어(한국어, 영어, 일본어, 중국어 간체)를 지원합니다. 코드에는 화면에 나오는 글을 `tr!("한국어", "English")`처럼 두 언어로 적으세요. 일본어와 중국어는 `src/lang/ja.rs`와 `src/lang/zh.rs`의 표에 `("English", "번역")`을 한 줄씩 더합니다. 빠진 번역은 `cargo test`가 어느 줄의 글인지 알려 줍니다. 모르는 언어는 비워 두고 PR에 적어 주시면 함께 채웁니다. 일본어와 중국어는 원어민이 아직 확인하지 않은 시험 번역이라, 어색한 표현을 고치는 PR을 환영합니다.
 - **잠긴 것까지 시험하기**: `pawmill.exe --data 폴더`로 실행하면 평소 기록과 따로 시험할 수 있습니다. 그 폴더의 `config.txt`에 `unlock_all = on`을 한 줄 적으면 시간을 채우지 않고도 모든 동물, 운동, 스킨을 골라 볼 수 있습니다. 그 줄을 지우면 원래대로 돌아옵니다.
 - **테스트 함께 고치기**: 시간 계산이나 기록 파일을 다루는 코드를 바꾸면 테스트도 함께 고치세요.
-- **개발 환경**: 개발과 확인에는 Rust 1.100(`x86_64-pc-windows-gnu`)을 씁니다. MSVC 도구로는 아직 확인하지 못했습니다.
+- **개발 환경**: 배포 파일은 Rust 1.100(`x86_64-pc-windows-gnu`)으로 만듭니다. Windows에서 Rust를 설치할 때 기본으로 쓰이는 MSVC 도구로도 빌드, 테스트, 코드 점검(clippy)이 통과하며, PR마다 자동으로 검사합니다. 개발할 때는 두 환경 중 편한 쪽을 쓰시면 됩니다.
 - **주석 달기**: 새 파일은 맨 위에 첫 번째 블록을, 고친 함수는 바로 위에 두 번째 블록을 다세요. `Author`에는 자기 이름이나 GitHub 아이디를 적습니다. 날짜는 `24DEC2026`처럼 일, 영문 월, 연도 순서입니다. `Purpose`는 한국어로, `Expected Effect`(기대 효과)는 영어로 써 주세요.
 
 ```rust
@@ -213,7 +213,7 @@ Keeping memory usage low and collecting no personal data are our top priorities.
 - **Write in four languages**: The app supports four languages: Korean, English, Japanese, and Simplified Chinese. Wrap UI text in code with `tr!("한국어", "English")`, and add a `("English", "translation")` line to the tables in `src/lang/ja.rs` and `src/lang/zh.rs` for Japanese and Chinese. If a translation is missing, `cargo test` tells you which line the text is on. If you don't know a language, leave it blank and note it in your PR so we can fill it in together. Japanese and Chinese are still trial translations not yet checked by native speakers, so PRs that fix awkward wording are welcome.
 - **Test locked items**: Run `pawmill.exe --data folder` to test separately from your usual records. Add a line with `unlock_all = on` to `config.txt` in that folder to choose and try any animal, workout, or skin without logging the required time. Remove that line to go back to normal.
 - **Update tests**: If you change time calculations or record files, update the matching tests too.
-- **Toolchain**: We build and test with Rust 1.100 (`x86_64-pc-windows-gnu`). The MSVC toolchain hasn't been tested yet.
+- **Toolchain**: Release files are built with Rust 1.100 (`x86_64-pc-windows-gnu`). Builds, tests, and clippy also pass with the MSVC toolchain, the default when installing Rust on Windows, and these checks run automatically on every PR. You can develop with either toolchain.
 - **Comment blocks**: Put the first block at the top of a new file and the second block right above any function you change. Write your name or GitHub handle in `Author`, and format dates in day, English month, year order like `24DEC2026`. Writing every field in English is fine.
 
 ```rust
