@@ -401,10 +401,16 @@ pub fn enable(window: HWND, id: i32, on: bool, next: i32) {
  * Purpose: 화면 언어에 맞는 글꼴을 씀
  * Expected Effect: Every language is drawn with its own Windows font
  */
+/*
+ * Fixed: 27DEC2026
+ * Purpose: 창 없이 그림 파일에 쓸 때는 색이 번지지 않는 글자를 씀
+ * Expected Effect: Text in saved pictures has no colored edges on any screen
+ */
 /// 다 쓰면 `DeleteObject`로 지워야 한다.
 pub fn font(window: HWND, size: i32, bold: bool) -> HFONT {
     let weight = if bold { FW_BOLD } else { FW_NORMAL } as i32;
-    let (face, quality) = (wide(lang::now().font()), CLEARTYPE_QUALITY as u32);
+    let face = wide(lang::now().font());
+    let quality = if window.is_null() { ANTIALIASED_QUALITY } else { CLEARTYPE_QUALITY } as u32;
     unsafe { CreateFontW(-px(window, size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, quality, 0, face.as_ptr()) }
 }
 
@@ -456,6 +462,39 @@ pub fn paint(window: HWND, draw: impl FnOnce(&Painter)) {
         DeleteObject(bitmap);
         DeleteDC(dc);
         EndPaint(window, &ps);
+    }
+}
+
+/// 창 없이 `w`x`h` 픽셀 그림에 그린다. 픽셀은 0x??RRGGBB이고, 만들지 못하면 `None`이다.
+pub fn picture(w: i32, h: i32, draw: impl FnOnce(&Painter)) -> Option<Vec<u32>> {
+    unsafe {
+        let mut info: BITMAPINFO = zeroed();
+        info.bmiHeader = BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: w,
+            biHeight: -h,
+            biPlanes: 1,
+            biBitCount: 32,
+            ..zeroed()
+        };
+        let dc = CreateCompatibleDC(null_mut());
+        let mut bits = null_mut();
+        let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+        let pixels = (!bits.is_null()).then(|| {
+            let old = SelectObject(dc, bitmap);
+            SetBkMode(dc, TRANSPARENT as i32);
+            // 창이 없으면 `px`는 길이를 그대로 돌려준다
+            let painter = Painter { window: null_mut(), dc };
+            painter.fill((0, 0, w, h), BACK);
+            draw(&painter);
+            GdiFlush();
+            let pixels = std::slice::from_raw_parts(bits as *const u32, (w * h) as usize).to_vec();
+            SelectObject(dc, old);
+            DeleteObject(bitmap);
+            pixels
+        });
+        DeleteDC(dc);
+        pixels
     }
 }
 

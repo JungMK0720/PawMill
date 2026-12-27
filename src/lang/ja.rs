@@ -139,6 +139,10 @@ pub const TEXT: super::Table = &[
     ("Export CSV…", "CSV エクスポート…"),
     ("Export CSV", "CSV のエクスポート"),
     ("CSV file", "CSV ファイル"),
+    ("Save week as picture…", "画像で保存…"),
+    ("Save this week as a picture", "今週の記録を画像で保存"),
+    ("PNG image", "PNG 画像"),
+    ("Work time this week", "今週の作業時間"),
     ("date,start,end,minutes", "日付,開始,終了,分"),
 
     // 설정: 일반

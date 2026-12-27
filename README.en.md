@@ -35,7 +35,7 @@ Note: New versions download automatically and apply the next time you run the ap
 - **Lightweight.** Uses about 2 MB of memory during normal use, as shown in Task Manager.
 - **Stays out of the way.** Clicks pass right through the animal on screen to the window behind it, and it hides automatically during full-screen mode.
 - **No install needed.** Runs as a single executable file with no login and no server.
-- **Statistics window.** View totals for today, this week, this month, and all time, plus a 7-day chart and hourly activity. You can remove mistakenly counted time (you cannot add time manually) and export your records as CSV.
+- **Statistics window.** View totals for today, this week, this month, and all time, plus a 7-day chart and hourly activity. You can remove mistakenly counted time (you cannot add time manually) and export your records as CSV. Save this week's work time and your currently selected animal to your PC as a single PNG picture. Click `Save week as picture…` in the stats window to save it; the app never uploads or sends it anywhere.
 - **Multi-PC sync (off by default).** Pick a sync folder that appears as a regular folder on your PC, such as OneDrive, Google Drive, or Dropbox, to merge your logs. Time spent on two PCs at once is counted only once.
 - **Customizable.** Pair any unlocked animal with any unlocked workout, and use skins to change the colors of the windows and workout equipment. If Windows is in dark mode, the Night skin applies automatically, and you can turn this off in settings. You can also make your own skin in Notepad ([Making a skin](docs/SKINS.md#making-a-skin)).
 

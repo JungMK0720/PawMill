@@ -623,12 +623,17 @@ fn open_lines<T>(dir: &Path, name: &str, parse: fn(&str) -> Option<T>) -> io::Re
     Ok(items)
 }
 
+/*
+ * Fixed: 27DEC2026
+ * Purpose: 글뿐 아니라 그림도 같은 방법으로 저장
+ * Expected Effect: Saved pictures never replace a good file with a half-written one
+ */
 /// 쓰는 도중 꺼져도 원래 파일이 남도록 새 파일을 만든 뒤 바꾼다.
-pub fn replace(path: &Path, text: &str) -> io::Result<()> {
+pub fn replace(path: &Path, data: &(impl AsRef<[u8]> + ?Sized)) -> io::Result<()> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
     let result = File::create(&tmp)
-        .and_then(|mut f| f.write_all(text.as_bytes()).and_then(|_| f.sync_all()))
+        .and_then(|mut f| f.write_all(data.as_ref()).and_then(|_| f.sync_all()))
         .and_then(|_| fs::rename(&tmp, path));
     if result.is_err() {
         let _ = fs::remove_file(&tmp);
