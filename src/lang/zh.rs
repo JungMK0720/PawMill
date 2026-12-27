@@ -139,6 +139,10 @@ pub const TEXT: super::Table = &[
     ("Export CSV…", "导出 CSV…"),
     ("Export CSV", "导出 CSV"),
     ("CSV file", "CSV 文件"),
+    ("Save week as picture…", "将本周存为图片…"),
+    ("Save this week as a picture", "将本周记录存为图片"),
+    ("PNG image", "PNG 图片"),
+    ("Work time this week", "本周工作时间"),
     ("date,start,end,minutes", "日期,开始,结束,分钟"),
 
     // 설정: 일반

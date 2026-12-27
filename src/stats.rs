@@ -52,6 +52,7 @@ const START: i32 = 105;
 const END: i32 = 106;
 const ERASE: i32 = 107;
 const EXPORT: i32 = 108;
+const PICTURE: i32 = 109;
 
 /// 그래프에서 하루가 차지하는 너비, 전체 높이, 막대의 바닥
 const COLUMN: i32 = 84;
@@ -163,17 +164,13 @@ impl View {
         }
     }
 
+    /*
+     * Fixed: 27DEC2026
+     * Purpose: 요일 이름을 기록 그림과 함께 씀
+     * Expected Effect: The saved picture and the window always use the same day names
+     */
     fn weekday(&self, day: i64) -> &'static str {
-        let names = [
-            tr!("월", "Mon"),
-            tr!("화", "Tue"),
-            tr!("수", "Wed"),
-            tr!("목", "Thu"),
-            tr!("금", "Fri"),
-            tr!("토", "Sat"),
-            tr!("일", "Sun"),
-        ];
-        names[((day - day::week_start(day, self.offset, self.hour)) / DAY) as usize]
+        weekdays()[((day - day::week_start(day, self.offset, self.hour)) / DAY) as usize]
     }
 
     /// `12.24`, `Dec 24`. `year`면 올해가 아닌 날짜에 연도를 붙인다.
@@ -320,6 +317,19 @@ impl View {
         }
         p.fill((0, BASE, 592, 1), LINE);
     }
+}
+
+/// 월요일부터의 요일 이름
+pub(crate) fn weekdays() -> [&'static str; 7] {
+    [
+        tr!("월", "Mon"),
+        tr!("화", "Tue"),
+        tr!("수", "Wed"),
+        tr!("목", "Thu"),
+        tr!("금", "Fri"),
+        tr!("토", "Sat"),
+        tr!("일", "Sun"),
+    ]
 }
 
 /// `09:30`을 0시부터의 분으로 바꾼다.
@@ -518,6 +528,21 @@ fn export(window: HWND) {
     }
 }
 
+/// 이번 주 작업시간을 그림 한 장으로 저장한다.
+fn save_picture(window: HWND) {
+    let filter = (tr!("PNG 그림", "PNG image"), "png");
+    let title = tr!("이번 주를 그림으로 저장", "Save this week as a picture");
+    let Some(path) = pick::save(window, title, filter) else { return };
+    if let Some(Err(e)) = with_app(|a| a.export_card(&path)) {
+        dialog::alert(window, &trf!("내보내지 못했습니다.\n{}", "Could not export the file.\n{}", e));
+    }
+}
+
+/*
+ * Fixed: 27DEC2026
+ * Purpose: 이번 주를 그림으로 저장하는 버튼을 더함
+ * Expected Effect: Users can save and share their week in one click
+ */
 /// 컨트롤을 만든다. 만든 순서가 Tab 순서다.
 unsafe fn create(window: HWND) {
     let class = wide(GRAPH_CLASS);
@@ -545,6 +570,7 @@ unsafe fn create(window: HWND) {
     label(tr!("끝", "End"), (428, 464, 64, 18));
     input(END, (428, 484, 64, 24));
     button(tr!("지우기", "Delete"), ERASE, (508, 483, 108, 26));
+    button(tr!("이번 주 그림 저장…", "Save week as picture…"), PICTURE, (348, 576, 152, 26));
     button(tr!("CSV 내보내기…", "Export CSV…"), EXPORT, (508, 576, 108, 26));
     fit_list(window);
 }
@@ -578,6 +604,7 @@ unsafe extern "system" fn proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
             ERASE => erase(window),
             // 시각을 적고 Enter를 누른 경우
             IDOK if matches!(GetDlgCtrlID(GetFocus()), START | END) => erase(window),
+            PICTURE => save_picture(window),
             EXPORT => export(window),
             _ => return ui::default(window, msg, wp, lp),
         },
