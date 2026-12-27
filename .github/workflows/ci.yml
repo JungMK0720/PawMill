@@ -57,3 +57,35 @@ jobs:
       - run: cargo build --locked --release
       - name: 파일 크기 / File size
         run: (Get-Item target/release/pawmill.exe).Length
+
+  # Windows에 Rust를 설치하면 기본으로 쓰게 되는 도구. 배포 파일은 위의 GNU 도구로 만든다.
+  msvc:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1-x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component clippy
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - name: 아이콘, 버전 정보, 매니페스트 / Icon, version info, manifest
+        run: |
+          $exe = (Resolve-Path target/release/pawmill.exe).Path
+          $info = (Get-Item $exe).VersionInfo
+          $info | Format-List ProductName, ProductVersion, FileVersion
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($info.ProductName -ne 'PawMill' -or $info.ProductVersion -ne $version) { throw 'version info' }
+          Add-Type -Namespace Win -Name Res -MemberDefinition @'
+          [DllImport("kernel32", CharSet = CharSet.Unicode)] public static extern IntPtr LoadLibraryExW(string file, IntPtr zero, uint flags);
+          [DllImport("kernel32")] public static extern IntPtr FindResourceW(IntPtr module, IntPtr name, IntPtr type);
+          '@
+          $module = [Win.Res]::LoadLibraryExW($exe, [IntPtr]::Zero, 2)
+          # 3 아이콘, 14 아이콘 목차, 16 버전, 24 매니페스트
+          foreach ($type in 3, 14, 16, 24) {
+            if ([Win.Res]::FindResourceW($module, [IntPtr]1, [IntPtr]$type) -eq [IntPtr]::Zero) { throw "resource $type" }
+            "resource $type ok"
+          }
