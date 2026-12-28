@@ -10,7 +10,7 @@ use crate::{
 };
 use pawmill::{
     day,
-    friends::{Friend, FRIENDS},
+    friends::{Friend, Kind, FRIENDS},
     prize::Prize,
     render::{self, Scene},
     skin::{self, Builtin, Color},
@@ -38,8 +38,12 @@ const CARD: (i32, i32) = (176, 200);
 const ROW: i32 = CARD.1 + 12;
 /// 카드가 보이는 범위. 초점 테두리까지 들어간다.
 const VIEW: Area = (16, 52, 564, 2 * ROW - 4);
+/// 동물 탭에서 분류를 고르는 줄의 높이. 카드는 그만큼 내려간다.
+const KINDS: i32 = 30;
 /// 카드 안에서 그림이 놓이는 크기
 const PICTURE: (i32, i32) = (160, 138);
+/// 앉은 동물 가운데 가장 넓은 너비와 가장 높은 높이. 어느 분류를 보아도 배율이 같게 한다.
+const FRIEND: (usize, usize) = (105, 102);
 /// 스크롤 막대의 번호
 const BAR: i32 = 1;
 
@@ -61,9 +65,12 @@ impl Tab {
         }
     }
 
-    /// 이 탭에 있는 것. 먼저 열리는 것이 앞에 온다.
-    fn prizes(self) -> impl Iterator<Item = Prize> {
-        Prize::all().filter(move |p| Tab::of(*p) == self)
+    /// 이 탭에 있는 것. 먼저 열리는 것이 앞에 온다. 동물은 한 분류만 고를 수 있다.
+    fn prizes(self, kind: Option<Kind>) -> impl Iterator<Item = Prize> {
+        Prize::all().filter(move |p| match p {
+            Prize::Friend(f) => self == Tab::Friends && kind.is_none_or(|k| k == f.kind),
+            _ => Tab::of(*p) == self,
+        })
     }
 
     fn name(self) -> &'static str {
@@ -75,14 +82,31 @@ impl Tab {
     }
 }
 
-/// 화면에 보이는 값. 배열은 탭 순서다.
+/*
+ * Fixed: 29DEC2026
+ * Purpose: 탭마다 연 개수를 세어 두는 대신 어디까지 열렸는지만 기억함
+ * Expected Effect: Tabs and kinds of friends share one rule for what is open
+ */
+/// 화면에 보이는 값
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Shown {
     total: i64,
-    /// 앞에서부터 이만큼 열렸다
-    open: [usize; Tab::ALL.len()],
-    /// 지금 고른 것의 이름표. 직접 만든 스킨을 쓰는 중이면 스킨 자리는 비어 있다.
+    /// 열린 것 가운데 가장 늦게 열리는 것의 시간(초). 그 앞의 것은 모두 열렸다.
+    open: i64,
+    /// 탭마다 지금 고른 것의 이름표. 직접 만든 스킨을 쓰는 중이면 스킨 자리는 비어 있다.
     chosen: [&'static str; Tab::ALL.len()],
+}
+
+impl Shown {
+    fn opened(&self, prize: Prize) -> bool {
+        prize.seconds() <= self.open
+    }
+
+    /// 이름과, 그 가운데 몇 개가 열렸는지
+    fn label(&self, name: &str, prizes: impl Iterator<Item = Prize>) -> String {
+        let (open, all) = prizes.fold((0, 0), |(n, all), p| (n + self.opened(p) as usize, all + 1));
+        format!("{name}  {open}/{all}")
+    }
 }
 
 struct Card {
@@ -98,12 +122,17 @@ struct Card {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Spot {
     Tab(usize),
+    Kind(usize),
     Card(usize),
 }
 
 struct Dex {
     tab: Tab,
-    /// 지금 탭의 카드
+    /// 동물 탭에서 보는 분류
+    kind: Kind,
+    /// 분류 이름이 놓이는 자리. 글 길이에 맞춰 왼쪽부터 놓는다. 다른 탭에서는 비어 있다.
+    kinds: Vec<Area>,
+    /// 지금 탭과 분류의 카드
     cards: Vec<Card>,
     /// 그림을 만들 때의 화면 배율
     scale: i32,
@@ -119,6 +148,8 @@ thread_local! {
     static DEX: RefCell<Option<Dex>> = const { RefCell::new(None) };
     /// 다음에 열 때 보여줄 탭
     static TAB: Cell<Tab> = const { Cell::new(Tab::Friends) };
+    /// 다음에 열 때 보여줄 분류. 없으면 지금 함께하는 동물이 있는 분류다.
+    static KIND: Cell<Option<Kind>> = const { Cell::new(None) };
 }
 
 pub fn open() {
@@ -128,12 +159,15 @@ pub fn open() {
 /// 다음에 도감을 열면 이것이 있는 탭부터 보여준다.
 pub fn show_next(prize: Prize) {
     TAB.set(Tab::of(prize));
+    if let Prize::Friend(f) = prize {
+        KIND.set(Some(f.kind));
+    }
 }
 
 fn now() -> Shown {
     with_app(|a| Shown {
         total: a.total,
-        open: Tab::ALL.map(|t| t.prizes().filter(|p| a.state.opened(*p)).count()),
+        open: Prize::all().filter(|p| a.state.opened(*p)).map(Prize::seconds).max().unwrap_or(0),
         chosen: [a.state.friend().id, a.workout.id(), Builtin::find(a.skin_id()).map_or("", |s| s.id)],
     })
     .unwrap_or_default()
@@ -175,20 +209,33 @@ fn exercise(window: HWND, friend: &Friend, workout: Workout) -> Result<(Vec<u32>
     Ok((out, w))
 }
 
-/// 키를 눌렀을 때 초점이 갈 곳. 쓰지 않는 키면 없다. `now`는 지금 탭과 거기서 고른 카드다.
-fn step(focus: Option<Spot>, key: u16, tabs: usize, cards: usize, now: (usize, usize)) -> Option<Spot> {
+/*
+ * Fixed: 29DEC2026
+ * Purpose: 탭과 카드 사이에 있는 동물의 분류도 키로 고르게 함
+ * Expected Effect: Every kind of friend can be reached without a mouse
+ */
+/// 키를 눌렀을 때 초점이 갈 곳. 쓰지 않는 키면 없다.
+/// `sizes`는 탭, 분류, 카드의 수이고 `now`는 지금 탭, 분류, 고른 카드다. 분류가 없는 탭이면 분류의 수가 0이다.
+fn step(focus: Option<Spot>, key: u16, sizes: [usize; 3], now: [usize; 3]) -> Option<Spot> {
+    let [tabs, kinds, cards] = sizes;
+    let (tab, card) = (Spot::Tab(now[0]), Spot::Card(now[2]));
+    let kind = (kinds > 0).then_some(Spot::Kind(now[1]));
     let Some(focus) = focus else {
         // 처음 누른 키는 지금 고른 카드에 초점을 보여주기만 한다
-        return matches!(key, VK_TAB | VK_PRIOR..=VK_DOWN).then_some(Spot::Card(now.1));
+        return matches!(key, VK_TAB | VK_PRIOR..=VK_DOWN).then_some(card);
     };
     // 아래로 `rows`줄까지, 카드가 있는 곳으로
     let down = |i: usize, rows: usize| (0..=rows).rev().map(|r| i + r * COLUMNS).find(|&to| to < cards);
     Some(match (focus, key) {
-        (Spot::Tab(_), VK_TAB | VK_DOWN) => Spot::Card(now.1),
+        (Spot::Tab(_), VK_TAB | VK_DOWN) => kind.unwrap_or(card),
         (Spot::Tab(i), VK_LEFT) => Spot::Tab(i.saturating_sub(1)),
         (Spot::Tab(i), VK_RIGHT) => Spot::Tab((i + 1).min(tabs - 1)),
-        (Spot::Card(_), VK_TAB) => Spot::Tab(now.0),
-        (Spot::Card(i), VK_UP) if i < COLUMNS => Spot::Tab(now.0),
+        (Spot::Kind(_), VK_TAB | VK_DOWN) => card,
+        (Spot::Kind(_), VK_UP) => tab,
+        (Spot::Kind(i), VK_LEFT) => Spot::Kind(i.saturating_sub(1)),
+        (Spot::Kind(i), VK_RIGHT) => Spot::Kind((i + 1).min(kinds - 1)),
+        (Spot::Card(_), VK_TAB) => tab,
+        (Spot::Card(i), VK_UP) if i < COLUMNS => kind.unwrap_or(tab),
         (Spot::Card(i), VK_UP) => Spot::Card(i - COLUMNS),
         (Spot::Card(i), VK_DOWN) => Spot::Card(down(i, 1)?),
         (Spot::Card(i), VK_LEFT) => Spot::Card(i.saturating_sub(1)),
@@ -203,15 +250,41 @@ fn step(focus: Option<Spot>, key: u16, tabs: usize, cards: usize, now: (usize, u
 
 impl Dex {
     fn new(window: HWND) -> Dex {
-        let mut dex = Dex { tab: TAB.get(), cards: vec![], scale: 0, top: 0, focus: None, shown: now() };
+        let mut dex = Dex {
+            tab: TAB.get(),
+            kind: Kind::Dogs,
+            kinds: vec![],
+            cards: vec![],
+            scale: 0,
+            top: 0,
+            focus: None,
+            shown: now(),
+        };
+        dex.kind = KIND.get().unwrap_or(dex.friend().kind);
         dex.load(window);
         dex.reveal(dex.chosen());
         dex
     }
 
-    /// 지금 탭의 그림을 만든다.
+    fn kind_label(&self, kind: Kind) -> String {
+        self.shown.label(kind.name(), Tab::Friends.prizes(Some(kind)))
+    }
+
+    /*
+     * Fixed: 29DEC2026
+     * Purpose: 동물은 지금 보는 분류의 그림만 만들고, 분류 이름의 자리를 글 길이에 맞춤
+     * Expected Effect: The collection holds fewer pictures in memory and fits every language
+     */
+    /// 지금 탭과 분류의 그림을 만든다.
     fn load(&mut self, window: HWND) {
         self.scale = ui::px(window, 96);
+        let kind = (self.tab == Tab::Friends).then_some(self.kind);
+        self.kinds.clear();
+        for k in Kind::ALL.into_iter().filter(|_| kind.is_some()) {
+            let left = self.kinds.last().map_or(24, |k| k.0 + k.2 + 4);
+            let width = ui::text_size(window, &self.kind_label(k), VIEW.2, 14, true).0 + 24;
+            self.kinds.push((left, 50, width, 26));
+        }
         let friend = self.friend();
         let card = |prize| {
             let picture = match prize {
@@ -231,13 +304,15 @@ impl Dex {
             };
             Card { prize, pixels, width, panel }
         };
-        self.cards = self.tab.prizes().map(card).collect();
+        self.cards = self.tab.prizes(kind).map(card).collect();
     }
 
-    fn turn(&mut self, window: HWND, tab: Tab) {
-        if self.tab != tab {
-            self.tab = tab;
+    /// 다른 탭이나 분류를 편다.
+    fn turn(&mut self, window: HWND, tab: Tab, kind: Kind) {
+        if (self.tab, self.kind) != (tab, kind) {
+            (self.tab, self.kind) = (tab, kind);
             TAB.set(tab);
+            KIND.set(Some(kind));
             self.load(window);
             self.top = 0;
             self.reveal(self.chosen());
@@ -258,14 +333,26 @@ impl Dex {
         self.cards.iter().position(|c| self.is_chosen(c)).unwrap_or(0)
     }
 
-    fn area(&self, i: usize) -> Area {
-        let (column, row) = ((i % COLUMNS) as i32, (i / COLUMNS) as i32);
-        (24 + column * (CARD.0 + 12), 56 + row * ROW - self.top, CARD.0, CARD.1)
+    /// 카드가 보이는 범위
+    fn view(&self) -> Area {
+        let down = if self.kinds.is_empty() { 0 } else { KINDS };
+        (VIEW.0, VIEW.1 + down, VIEW.2, VIEW.3)
     }
 
-    /// 누구나 만들어 보탤 수 있는 동물과 스킨에는 빈 카드가 하나 더 있다.
+    fn area(&self, i: usize) -> Area {
+        let (column, row) = ((i % COLUMNS) as i32, (i / COLUMNS) as i32);
+        (24 + column * (CARD.0 + 12), self.view().1 + 4 + row * ROW - self.top, CARD.0, CARD.1)
+    }
+
+    /*
+     * Fixed: 29DEC2026
+     * Purpose: 빈 카드 하나 때문에 스크롤이 생기지 않게 함
+     * Expected Effect: A full page of cards stays on one page
+     */
+    /// 누구나 만들어 보탤 수 있는 동물과 스킨에는, 남는 자리가 있으면 빈 카드가 하나 더 있다.
     fn has_blank(&self) -> bool {
-        self.tab != Tab::Workouts
+        let n = self.cards.len();
+        self.tab != Tab::Workouts && (n < 2 * COLUMNS || !n.is_multiple_of(COLUMNS))
     }
 
     /// 카드 전체의 높이
@@ -285,11 +372,12 @@ impl Dex {
 
     /// 이 카드를 고를 수 있는지. 잠겼거나 지금 동물이 못 하는 운동은 고를 수 없다.
     fn can(&self, i: usize) -> bool {
-        let able = match self.cards[i].prize {
+        let prize = self.cards[i].prize;
+        let able = match prize {
             Prize::Workout(w) => self.friend().can(w),
             _ => true,
         };
-        able && i < self.shown.open[self.tab as usize]
+        able && self.shown.opened(prize)
     }
 
     /// 이 자리에 있는, 누를 수 있는 것
@@ -299,8 +387,10 @@ impl Dex {
             (p(left)..p(left + w)).contains(&x) && (p(top)..p(top + h)).contains(&y)
         };
         let tab = (0..Tab::ALL.len()).find(|&i| inside(tab_area(i))).map(Spot::Tab);
-        let card = (0..self.cards.len()).find(|&i| inside(VIEW) && inside(self.area(i)) && self.can(i));
-        tab.or(card.map(Spot::Card))
+        let kind = self.kinds.iter().position(|&area| inside(area)).map(Spot::Kind);
+        let card =
+            (0..self.cards.len()).find(|&i| inside(self.view()) && inside(self.area(i)) && self.can(i));
+        tab.or(kind).or(card.map(Spot::Card))
     }
 
     /// 키로 초점이나 탭을 옮긴다. 쓰지 않는 키면 거짓.
@@ -310,10 +400,12 @@ impl Dex {
         let to = if key == VK_TAB && down(VK_CONTROL) {
             Some(Spot::Tab((tab + if down(VK_SHIFT) { tabs - 1 } else { 1 }) % tabs))
         } else {
-            step(self.focus, key, tabs, self.cards.len(), (tab, self.chosen()))
+            let sizes = [tabs, self.kinds.len(), self.cards.len()];
+            step(self.focus, key, sizes, [tab, self.kind as usize, self.chosen()])
         };
         match to {
-            Some(Spot::Tab(i)) => self.turn(window, Tab::ALL[i]),
+            Some(Spot::Tab(i)) => self.turn(window, Tab::ALL[i], self.kind),
+            Some(Spot::Kind(i)) => self.turn(window, self.tab, Kind::ALL[i]),
             Some(Spot::Card(i)) => self.reveal(i),
             None => return false,
         }
@@ -321,6 +413,11 @@ impl Dex {
         true
     }
 
+    /*
+     * Fixed: 29DEC2026
+     * Purpose: 분류 줄을 그리고, 그 자리를 내려고 아래쪽 글을 한 줄로 모음
+     * Expected Effect: The window keeps its size and still fits small screens
+     */
     fn paint(&mut self, window: HWND, p: &ui::Painter) {
         // 배율이 다른 모니터로 옮겼다
         if self.scale != ui::px(window, 96) {
@@ -335,35 +432,48 @@ impl Dex {
             let shown = tab == self.tab;
             let (t, line, fill) = if shown { (2 * unit, ACCENT, PAPER) } else { (unit, LINE, BACK) };
             p.frame(area, 0, t, line, fill);
-            let text = format!("{}  {}/{}", tab.name(), self.shown.open[i], tab.prizes().count());
+            let text = self.shown.label(tab.name(), tab.prizes(None));
             p.text(&text, area, 14, true, if shown { INK } else { FAINT }, DT_CENTER);
         }
-        p.clip(VIEW, || self.paint_cards(window, p));
+        for (i, (kind, &area)) in Kind::ALL.into_iter().zip(&self.kinds).enumerate() {
+            let (x, y, w, h) = area;
+            if self.focus == Some(Spot::Kind(i)) {
+                p.frame(area, 0, 2 * unit, INK, BACK);
+            }
+            let shown = kind == self.kind;
+            p.text(&self.kind_label(kind), area, 14, true, if shown { INK } else { FAINT }, DT_CENTER);
+            if shown {
+                p.fill((x + 12, y + h - 5, w - 24, 2), ACCENT);
+            }
+        }
+        p.clip(self.view(), || self.paint_cards(window, p));
 
+        let foot = (24, 506, 552, 22);
         let sum = trf!("누적 작업시간 {}", "Total work time {}", day::hm(self.shown.total));
-        p.text(&sum, (24, 480, 552, 22), 14, true, INK, DT_LEFT);
+        p.text(&sum, foot, 14, true, INK, DT_LEFT);
         let license =
             tr!("그림은 생성형 AI로 만들었습니다 · CC BY 4.0", "Artwork made with generative AI · CC BY 4.0");
-        p.text(license, (24, 502, 552, 20), 12, false, FAINT, DT_LEFT);
+        p.text(license, foot, 12, false, FAINT, DT_RIGHT);
     }
 
     fn paint_cards(&self, window: HWND, p: &ui::Painter) {
         let unit = ui::px(window, 1);
         // 모든 그림을 같은 배율로 그린다
+        let least = if self.tab == Tab::Friends { FRIEND } else { (1, 1) };
         let fit = |c: &Card| {
             let height = c.pixels.len() / c.width.max(1);
-            (ui::px(window, PICTURE.0) / c.width.max(1) as i32)
-                .min(ui::px(window, PICTURE.1) / height.max(1) as i32)
+            (ui::px(window, PICTURE.0) / c.width.max(least.0) as i32)
+                .min(ui::px(window, PICTURE.1) / height.max(least.1) as i32)
         };
         let zoom = self.cards.iter().map(fit).min().unwrap_or(1).max(1);
-        let open = self.shown.open[self.tab as usize];
+        let view = self.view();
         for (i, card) in self.cards.iter().enumerate() {
             let Card { prize, pixels, width, panel } = card;
             let area @ (x, y, w, h) = self.area(i);
-            if y + h < VIEW.1 || y > VIEW.1 + VIEW.3 {
+            if y + h < view.1 || y > view.1 + view.3 {
                 continue;
             }
-            let (open, chosen) = (i < open, self.is_chosen(card));
+            let (open, chosen) = (self.shown.opened(*prize), self.is_chosen(card));
             if self.focus == Some(Spot::Card(i)) {
                 p.frame(area, 4 * unit, 2 * unit, INK, BACK);
             }
@@ -425,11 +535,17 @@ fn with_dex<R>(f: impl FnOnce(&mut Dex) -> R) -> Option<R> {
     DEX.with(|d| d.try_borrow_mut().ok()?.as_mut().map(f))
 }
 
+/// 스크롤 막대가 놓이는 자리
+fn bar_area(view: Area) -> Area {
+    (582, view.1 + 4, 14, 2 * ROW - 12)
+}
+
 /// 스크롤 막대를 지금 탭과 위치에 맞추고 다시 그린다.
 fn refresh(window: HWND) {
-    let Some((height, top)) = with_dex(|d| (d.height(), d.top)) else { return };
+    let Some((height, top, view)) = with_dex(|d| (d.height(), d.top, d.view())) else { return };
     unsafe {
         let bar = GetDlgItem(window, BAR);
+        ui::place(bar, bar_area(view));
         let info = SCROLLINFO {
             cbSize: size_of::<SCROLLINFO>() as u32,
             fMask: SIF_RANGE | SIF_PAGE | SIF_POS,
@@ -454,7 +570,11 @@ fn scroll_by(window: HWND, distance: i32) {
 fn press(window: HWND, spot: Spot) {
     let prize = with_dex(|d| match spot {
         Spot::Tab(i) => {
-            d.turn(window, Tab::ALL[i]);
+            d.turn(window, Tab::ALL[i], d.kind);
+            None
+        }
+        Spot::Kind(i) => {
+            d.turn(window, d.tab, Kind::ALL[i]);
             None
         }
         Spot::Card(i) => d.can(i).then(|| d.cards[i].prize),
@@ -468,7 +588,7 @@ fn press(window: HWND, spot: Spot) {
 unsafe extern "system" fn proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_CREATE => {
-            ui::child(window, "SCROLLBAR", "", SBS_VERT as u32, BAR, (582, 56, 14, 2 * ROW - 12));
+            ui::child(window, "SCROLLBAR", "", SBS_VERT as u32, BAR, bar_area(VIEW));
             DEX.set(Some(Dex::new(window)));
             refresh(window);
             SetTimer(window, 1, 1000, None);
@@ -551,7 +671,7 @@ mod tests {
     #[test]
     fn keys_move_between_tabs_and_cards() {
         // 두 탭, 카드 8장, 다섯 번째 카드를 고른 상태
-        let go = |from, key| step(from, key, 2, 8, (0, 4));
+        let go = |from, key| step(from, key, [2, 0, 8], [0, 0, 4]);
         let card = |i| Some(Spot::Card(i));
         let tab = |i| Some(Spot::Tab(i));
         for key in [VK_TAB, VK_LEFT, VK_DOWN, VK_NEXT, VK_HOME] {
@@ -573,6 +693,18 @@ mod tests {
         assert_eq!((go(card(1), VK_NEXT), go(card(2), VK_NEXT)), (card(7), card(5)));
         assert_eq!((go(card(7), VK_PRIOR), go(card(5), VK_PRIOR)), (card(1), card(2)));
         assert_eq!((go(card(4), VK_HOME), go(card(4), VK_END)), (card(0), card(7)));
+    }
+
+    #[test]
+    fn keys_reach_the_kinds_between_tabs_and_cards() {
+        // 세 분류 가운데 두 번째를 보는 상태
+        let go = |from, key| step(Some(from), key, [3, 3, 8], [0, 1, 4]).unwrap();
+        let (tab, kind, card) = (Spot::Tab(0), Spot::Kind(1), Spot::Card(4));
+        assert_eq!((go(tab, VK_DOWN), go(kind, VK_DOWN)), (kind, card));
+        assert_eq!((go(tab, VK_TAB), go(kind, VK_TAB), go(card, VK_TAB)), (kind, card, tab));
+        assert_eq!((go(Spot::Card(2), VK_UP), go(kind, VK_UP)), (kind, tab));
+        assert_eq!((go(kind, VK_LEFT), go(kind, VK_RIGHT)), (Spot::Kind(0), Spot::Kind(2)));
+        assert_eq!((go(Spot::Kind(0), VK_LEFT), go(Spot::Kind(2), VK_RIGHT)), (Spot::Kind(0), Spot::Kind(2)));
     }
 
     /// 귀나 뿔이 긴 동물도 운동 카드에서 머리가 잘리면 안 된다.
@@ -597,10 +729,17 @@ mod tests {
     }
 
     #[test]
-    fn every_tab_is_in_unlock_order() {
+    fn every_list_is_in_unlock_order() {
+        let sorted = |tab: Tab, kind| {
+            assert!(tab.prizes(kind).is_sorted_by_key(|p| p.seconds()) && tab.prizes(kind).count() > 0);
+        };
         for (i, tab) in Tab::ALL.into_iter().enumerate() {
             assert_eq!(tab as usize, i);
-            assert!(tab.prizes().is_sorted_by_key(|p| p.seconds()) && tab.prizes().count() > 0);
+            sorted(tab, None);
+        }
+        for (i, kind) in Kind::ALL.into_iter().enumerate() {
+            assert_eq!(kind as usize, i);
+            sorted(Tab::Friends, Some(kind));
         }
     }
 
@@ -613,22 +752,26 @@ mod tests {
         };
         let mut d = Dex {
             tab: Tab::Friends,
-            cards: cards(12),
+            kind: Kind::Dogs,
+            kinds: vec![(0, 0, 0, 0)],
+            cards: cards(11),
             scale: 96,
             top: 0,
             focus: None,
             shown: Shown::default(),
         };
-        for i in [0, 11, 5, 8, 0, 3, 10] {
+        for i in [0, 10, 5, 8, 0, 3, 9] {
             d.reveal(i);
-            let (_, y, _, h) = d.area(i);
-            assert!(y >= VIEW.1 && y + h <= VIEW.1 + VIEW.3, "{i} {y}");
+            let ((_, y, _, h), view) = (d.area(i), d.view());
+            assert!(y >= view.1 && y + h <= view.1 + view.3, "{i} {y}");
         }
-        // 빈 카드까지 다섯 줄이라 세 줄을 넘길 수 있다
-        d.scroll(i32::MAX);
-        assert_eq!(d.top, 3 * ROW);
-        (d.tab, d.cards) = (Tab::Workouts, cards(6));
-        d.scroll(i32::MAX);
-        assert_eq!(d.top, 0);
+        // 네 줄이라 두 줄을 넘길 수 있다. 빈 카드는 남는 자리에 들어가고, 자리가 없으면 줄을 늘리지 않는다
+        for (n, blank, top) in [(11, true, 2), (12, false, 2), (13, true, 3), (6, false, 0), (3, true, 0)] {
+            d.cards = cards(n);
+            d.scroll(i32::MAX);
+            assert_eq!((d.has_blank(), d.top), (blank, top * ROW), "{n}");
+        }
+        d.tab = Tab::Workouts;
+        assert!(!d.has_blank());
     }
 }

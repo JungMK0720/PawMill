@@ -4,14 +4,41 @@
  * Purpose: 도감에 있는 동물과 해금 시간
  */
 
-use crate::{lang, render::Sheet, workout::Workout};
+use crate::{lang, render::Sheet, tr, workout::Workout};
 
+/// 도감에서 동물을 나눠 보여주는 분류
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Dogs,
+    Farm,
+    Wild,
+}
+
+impl Kind {
+    /// 도감에 보이는 순서
+    pub const ALL: [Kind; 3] = [Kind::Dogs, Kind::Farm, Kind::Wild];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Dogs => tr!("강아지", "Dogs"),
+            Kind::Farm => tr!("농장", "Farm"),
+            Kind::Wild => tr!("야생과 전설", "Wild and mythical"),
+        }
+    }
+}
+
+/*
+ * Fixed: 29DEC2026
+ * Purpose: 동물마다 도감의 분류를 적음
+ * Expected Effect: Users find and pick a friend by kind, for example one of several dogs
+ */
 /*
  * Fixed: 24DEC2026
  * Purpose: 이름과 시간만 있던 표에 영어 이름, 그림, 캐릭터마다 다른 제작자, 운동하는 그림을 함께 둠
  * Expected Effect: Adding a new friend takes one line and one image, and workout art can come later
  */
 pub struct Friend {
+    pub kind: Kind,
     /// `state.txt`와 그림 폴더에서 쓰는 이름표
     pub id: &'static str,
     /// 한국어와 영어 이름
@@ -25,15 +52,16 @@ pub struct Friend {
 }
 
 macro_rules! friend {
-    ($id:literal, $ko:literal, $en:literal, $hours:literal, $author:literal) => {
-        friend!(@ $id, $ko, $en, $hours, $author, None)
+    ($kind:ident, $id:literal, $ko:literal, $en:literal, $hours:literal, $author:literal) => {
+        friend!(@ $kind, $id, $ko, $en, $hours, $author, None)
     };
-    ($id:literal, $ko:literal, $en:literal, $hours:literal, $author:literal, workouts) => {
-        friend!(@ $id, $ko, $en, $hours, $author,
+    ($kind:ident, $id:literal, $ko:literal, $en:literal, $hours:literal, $author:literal, workouts) => {
+        friend!(@ $kind, $id, $ko, $en, $hours, $author,
             Some(include_bytes!(concat!("../art/characters/", $id, "/workouts.png"))))
     };
-    (@ $id:literal, $ko:literal, $en:literal, $hours:literal, $author:literal, $workouts:expr) => {
+    (@ $kind:ident, $id:literal, $ko:literal, $en:literal, $hours:literal, $author:literal, $workouts:expr) => {
         Friend {
+            kind: Kind::$kind,
             id: $id,
             names: ($ko, $en),
             hours: $hours,
@@ -44,21 +72,23 @@ macro_rules! friend {
     };
 }
 
-/// 해금되는 순서대로 적는다. 한 줄은 (이름표, 한국어 이름, 영어 이름, 해금 시간, 제작자)다.
+/// 해금되는 순서대로 적는다. 한 줄은 (분류, 이름표, 한국어 이름, 영어 이름, 해금 시간, 제작자)다.
 /// 운동하는 그림 `workouts.png`도 있으면 끝에 `workouts`를 붙인다.
 pub static FRIENDS: &[Friend] = &[
-    friend!("dog", "강아지", "Dog", 0, "Jung Minkyu", workouts),
-    friend!("rabbit", "토끼", "Rabbit", 10, "Jung Minkyu", workouts),
-    friend!("pig", "돼지", "Pig", 30, "Jung Minkyu", workouts),
-    friend!("chicken", "닭", "Chicken", 100, "Jung Minkyu", workouts),
-    friend!("cow", "소", "Cow", 300, "Jung Minkyu", workouts),
-    friend!("sheep", "양", "Sheep", 500, "Jung Minkyu", workouts),
-    friend!("horse", "말", "Horse", 750, "Jung Minkyu", workouts),
-    friend!("monkey", "원숭이", "Monkey", 1000, "Jung Minkyu", workouts),
-    friend!("rat", "쥐", "Rat", 1500, "Jung Minkyu", workouts),
-    friend!("snake", "뱀", "Snake", 2000, "Jung Minkyu", workouts),
-    friend!("tiger", "호랑이", "Tiger", 2500, "Jung Minkyu", workouts),
-    friend!("dragon", "용", "Dragon", 3000, "Jung Minkyu", workouts),
+    friend!(Dogs, "dog", "강아지", "Dog", 0, "Jung Minkyu", workouts),
+    friend!(Dogs, "maltese", "말티즈", "Maltese", 0, "Jung Minkyu", workouts),
+    friend!(Dogs, "poodle", "푸들", "Poodle", 0, "Jung Minkyu", workouts),
+    friend!(Farm, "rabbit", "토끼", "Rabbit", 10, "Jung Minkyu", workouts),
+    friend!(Farm, "pig", "돼지", "Pig", 30, "Jung Minkyu", workouts),
+    friend!(Farm, "chicken", "닭", "Chicken", 100, "Jung Minkyu", workouts),
+    friend!(Farm, "cow", "소", "Cow", 300, "Jung Minkyu", workouts),
+    friend!(Farm, "sheep", "양", "Sheep", 500, "Jung Minkyu", workouts),
+    friend!(Farm, "horse", "말", "Horse", 750, "Jung Minkyu", workouts),
+    friend!(Wild, "monkey", "원숭이", "Monkey", 1000, "Jung Minkyu", workouts),
+    friend!(Wild, "rat", "쥐", "Rat", 1500, "Jung Minkyu", workouts),
+    friend!(Wild, "snake", "뱀", "Snake", 2000, "Jung Minkyu", workouts),
+    friend!(Wild, "tiger", "호랑이", "Tiger", 2500, "Jung Minkyu", workouts),
+    friend!(Wild, "dragon", "용", "Dragon", 3000, "Jung Minkyu", workouts),
 ];
 
 impl Friend {
@@ -100,7 +130,7 @@ mod tests {
         for (i, f) in FRIENDS.iter().enumerate() {
             let id = f.id;
             assert!(
-                FRIENDS[..i].iter().all(|o| o.id != id && o.hours < f.hours),
+                FRIENDS[..i].iter().all(|o| o.id != id && (o.hours < f.hours || f.hours == 0)),
                 "{id}: 이름표가 겹치거나 해금 순서가 틀림 / duplicate id or wrong order"
             );
             assert!(

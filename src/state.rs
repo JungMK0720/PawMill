@@ -41,14 +41,24 @@ pub struct State {
     pub all: bool,
 }
 
+/// 1.0.0이 순서대로 세던 동물. 그 뒤에 더한, 처음부터 열려 있는 강아지는 세지 않는다.
+fn counted() -> impl Iterator<Item = &'static Friend> {
+    FRIENDS.iter().enumerate().filter(|(i, f)| *i == 0 || f.hours > 0).map(|(_, f)| f)
+}
+
 impl State {
+    /*
+     * Fixed: 29DEC2026
+     * Purpose: 1.0.0이 센 순서에 새 강아지가 끼어들지 않게 함
+     * Expected Effect: Old counts keep pointing at the same friends after new breeds join the list
+     */
     /*
      * Fixed: 24DEC2026
      * Purpose: 1.0.0이 적어 둔 동물 수를 새 방식으로 옮김
      * Expected Effect: Updating from 1.0.0 keeps every friend and never announces the same friend twice
      */
     pub fn parse(text: &str) -> State {
-        let count = |value: &str| value.parse().unwrap_or(0).min(FRIENDS.len());
+        let count = |value: &str| value.parse().unwrap_or(0);
         let mut s = State::default();
         for (key, value) in text.lines().filter_map(|l| l.split_once('=')) {
             let value = value.trim();
@@ -65,10 +75,10 @@ impl State {
                 "best_seconds" => s.best = s.best.max(value.parse().unwrap_or(0)),
                 "seen" => s.seen.extend(value.split_whitespace().map(String::from)),
                 "open_friends" => {
-                    let open = FRIENDS[..count(value)].iter().map(|f| f.hours * 3600);
+                    let open = counted().take(count(value)).map(|f| f.hours * 3600);
                     s.best = open.fold(s.best, i64::max);
                 }
-                "seen_friends" => s.seen.extend(FRIENDS[..count(value)].iter().map(|f| f.id.into())),
+                "seen_friends" => s.seen.extend(counted().take(count(value)).map(|f| f.id.into())),
                 _ => {}
             }
         }
@@ -77,6 +87,11 @@ impl State {
         s
     }
 
+    /*
+     * Fixed: 29DEC2026
+     * Purpose: 1.0.0이 읽는 동물 수에 새 강아지를 세지 않음
+     * Expected Effect: Going back to 1.0.0 shows the same friends as before
+     */
     pub fn to_text(&self) -> String {
         let mut t = String::new();
         if let Some((x, y)) = self.position {
@@ -96,8 +111,8 @@ impl State {
         }
         t += &format!("best_seconds = {}\nseen = {}\n", self.best, self.seen.join(" "));
         // 업데이트를 되돌리면 1.0.0이 읽는다
-        let open = FRIENDS.iter().take_while(|f| self.reached(Prize::Friend(f))).count();
-        let seen = FRIENDS.iter().take_while(|f| f.hours == 0 || self.seen.iter().any(|s| s == f.id)).count();
+        let open = counted().take_while(|f| self.reached(Prize::Friend(f))).count();
+        let seen = counted().take_while(|f| f.hours == 0 || self.seen.iter().any(|s| s == f.id)).count();
         t + &format!("open_friends = {open}\nseen_friends = {}\n", seen.min(open))
     }
 
@@ -232,6 +247,8 @@ mod tests {
         assert_eq!(chosen("rabbit", "hike", 10 * H), ("rabbit", Workout::Hike));
         assert_eq!(chosen("rabbit", "hike", 5 * H - 1), ("dog", Workout::Treadmill));
         assert_eq!(chosen("unicorn", "swim", 9999 * H), ("dog", Workout::Treadmill));
+        // 강아지는 어느 것이든 처음부터 고를 수 있다
+        assert_eq!((chosen("maltese", "", 0).0, chosen("poodle", "", 0).0), ("maltese", "poodle"));
     }
 
     #[test]
