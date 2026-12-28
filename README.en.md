@@ -28,7 +28,7 @@ Track your workday automatically with no start or stop button. As your hours add
 2. Move the file to a folder you plan to keep it in, then run it. Auto-start remembers that location.
 3. The first time you run it, you may see a "Windows protected your PC" warning. The app does not have Windows code signing to verify the developer. If you downloaded the file from the page above, click `More info` → `Run anyway`.
 
-Note: New versions download automatically and apply the next time you run the app.
+Note: New versions download automatically and apply the next time you run the app. In Settings under `General`, clicking `Check for updates now` looks for a new version right away, and if one is available, the app downloads it and restarts.
 
 ## Features
 

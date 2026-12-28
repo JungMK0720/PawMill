@@ -1023,6 +1023,11 @@ fn adopt(dir: &Path) -> bool {
 }
 
 /*
+ * Fixed: 28DEC2026
+ * Purpose: 업데이트 시험용 빌드는 --data 없이 켜지지 않게 함
+ * Expected Effect: A leftover test build can never run in place of the real app
+ */
+/*
  * Fixed: 26DEC2026
  * Purpose: 스토어판을 처음 켜면 GitHub판의 기록을 먼저 가져옴
  * Expected Effect: People who move to the Store edition keep their hours
@@ -1041,6 +1046,9 @@ fn main() {
         return pick::run(&args[1..]);
     }
     let options = options();
+    if update::TEST && options.data.is_none() {
+        return;
+    }
     // 그림 파일을 실행 파일에 끌어다 놓으면 경로가 첫 인자로 온다
     let preview = args.first().filter(|a| a.to_lowercase().ends_with(".png"));
     let testing = options.data.is_some() || preview.is_some();

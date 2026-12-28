@@ -52,9 +52,17 @@ const FIRST_CHECK: u32 = if TEST { 15 } else { 300 };
 const HEALTHY: u32 = 11;
 /// 확인하지 못하고 끝난 실행이 이만큼 쌓이면 되돌린다. 전원이 꺼진 것일 수도 있어 한 번은 봐준다.
 const FAILED: u32 = 2;
+/// `--update`가 끝나면서 알리는 결과. 그 밖의 값은 확인하지 못했다는 뜻이다.
+const READY: i32 = 10;
+const LATEST: i32 = 11;
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
+/*
+ * Fixed: 28DEC2026
+ * Purpose: 설정 창의 버튼이 결과를 알 수 있도록 확인한 결과를 종료 코드로 알림
+ * Expected Effect: The settings window can tell a finished download from an up-to-date app or a failed check
+ */
 /// 업데이트용으로 실행됐으면 그 일을 하고 참을 돌려준다. 이때 앱은 띄우지 않는다.
 pub fn command() -> bool {
     let first = std::env::args_os().nth(1).unwrap_or_default();
@@ -67,7 +75,13 @@ pub fn command() -> bool {
                     sleep(Duration::from_secs(900));
                     exit(1)
                 });
-                u.fetch(|name, limit, out| server.get(name, limit, out), probe);
+                // 자동 확인과 겹치면 끝나기를 기다린다
+                let wait = if std::env::args_os().nth(2).is_some_and(|a| a == "now") { 600 } else { 0 };
+                match u.fetch(wait, |name, limit, out| server.get(name, limit, out), probe) {
+                    Some(true) => exit(READY),
+                    Some(false) => exit(LATEST),
+                    None => {}
+                }
             }
         }
         Some("--apply") => {
@@ -114,6 +128,44 @@ pub fn tick(ticks: u32, wanted: bool) {
     } else if wanted && u.start_check(now()) {
         let _ = Command::new(&u.exe).arg("--update").spawn();
     }
+}
+
+/// 사용자가 버튼을 눌러 시작한 확인
+pub struct Checking(Child);
+
+pub enum Found {
+    /// 받아 두었으므로 `restart`로 바로 바꿀 수 있다
+    Ready,
+    Latest,
+    Failed,
+}
+
+/// 하루 한 번 하는 확인과 따로 지금 확인한다. 앱이 멈추지 않도록 다른 프로세스가 한다.
+pub fn check_now() -> Option<Checking> {
+    let u = Updater::here()?;
+    Command::new(&u.exe).args(["--update", "now"]).spawn().ok().map(Checking)
+}
+
+impl Checking {
+    /// 아직 확인하는 중이면 `None`이다.
+    pub fn found(&mut self) -> Option<Found> {
+        match self.0.try_wait() {
+            Ok(None) => None,
+            Ok(Some(status)) => Some(match status.code() {
+                Some(READY) => Found::Ready,
+                Some(LATEST) => Found::Latest,
+                _ => Found::Failed,
+            }),
+            Err(_) => Some(Found::Failed),
+        }
+    }
+}
+
+/// 받아 둔 새 버전으로 바꿀 도우미를 실행한다. 참이면 도우미가 기다리고 있으므로 앱을 바로 끝내야 한다.
+pub fn restart() -> bool {
+    let Some(u) = Updater::here() else { return false };
+    let Some(_files) = Lock::take(FILES_LOCK, 0) else { return false };
+    u.prepare_now() && Command::new(u.file("old.exe")).arg("--apply").args(args()).spawn().is_ok()
 }
 
 /// 앱이 정상으로 끝날 때 부른다. 켜자마자 컴퓨터를 꺼도 실패로 보지 않는다.
@@ -221,12 +273,22 @@ impl Updater {
         let _ = self.save("bad.txt", version.to_string().as_bytes());
     }
 
-    /// 서명이 맞고 지금보다 새 버전일 때만 돌려준다.
-    fn check(&self, text: &[u8], signature: &[u8]) -> Option<Manifest> {
+    /// 서명이 맞을 때만 돌려준다.
+    fn signed(&self, text: &[u8], signature: &[u8]) -> Option<Manifest> {
         if !crypto::verify(&self.key, text, signature) {
             return None;
         }
-        let m = Manifest::parse(std::str::from_utf8(text).ok()?)?;
+        Manifest::parse(std::str::from_utf8(text).ok()?)
+    }
+
+    /*
+     * Fixed: 28DEC2026
+     * Purpose: 서명을 확인하는 부분을 나눔
+     * Expected Effect: An up-to-date app is no longer mistaken for a failed check
+     */
+    /// 서명이 맞고 지금보다 새 버전일 때만 돌려준다.
+    fn check(&self, text: &[u8], signature: &[u8]) -> Option<Manifest> {
+        let m = self.signed(text, signature)?;
         let bad = fs::read_to_string(self.file("bad.txt")).ok().and_then(|t| Version::parse(&t));
         (m.version > self.version && bad != Some(m.version)).then_some(m)
     }
@@ -257,19 +319,29 @@ impl Updater {
         self.save("checked.txt", now.to_string().as_bytes()).is_ok()
     }
 
-    /// 새 버전을 받아 둔다. `probe`는 실행되는 파일인지 알려주고, 알 수 없으면 `None`이다.
+    /*
+     * Fixed: 28DEC2026
+     * Purpose: 이미 최신인 것과 실패를 구별하고, 다른 확인이 끝나기를 기다릴 수 있게 함
+     * Expected Effect: People who check by hand get a clear answer
+     */
+    /// 새 버전을 받아 두면 참, 이미 최신이면 거짓, 실패하면 `None`이다.
+    /// `probe`는 실행되는 파일인지 알려주고, 알 수 없으면 `None`이다.
     fn fetch(
         &self,
+        wait: u64,
         get: impl Fn(&str, u64, &mut dyn Write) -> Option<()>,
         probe: impl Fn(&Path, Version) -> Option<bool>,
-    ) -> Option<()> {
-        let _files = Lock::take(FILES_LOCK, 0)?;
+    ) -> Option<bool> {
+        let _files = Lock::take(FILES_LOCK, wait)?;
         let (mut text, mut signature) = (vec![], vec![]);
         get("update.txt", 1000, &mut text)?;
         get("update.sig", 64, &mut signature)?;
+        if self.signed(&text, &signature)?.version <= self.version {
+            return Some(false);
+        }
         let m = self.check(&text, &signature)?;
         if self.pending().as_ref() == Some(&m) {
-            return Some(());
+            return Some(true);
         }
         let _ = fs::create_dir(&self.dir);
         self.clear_pending();
@@ -293,7 +365,7 @@ impl Updater {
         if done.is_none() {
             self.remove(&["tmp.exe"]);
         }
-        done
+        done.map(|_| true)
     }
 
     /// 참이면 도우미가 할 일이 있고 `old.exe`가 준비된 것이다.
@@ -314,6 +386,11 @@ impl Updater {
         }
         self.remove(&["old.exe"]);
         false
+    }
+
+    /// 켜져 있는 앱에서 바로 바꿀 때. 방금 바뀐 버전이 아직 확인되지 않았으면 하지 않는다.
+    fn prepare_now(&self) -> bool {
+        self.trial().is_none_or(|(version, _)| version != self.version) && self.prepare(|| true)
     }
 
     fn confirm(&self) {
@@ -530,7 +607,7 @@ mod tests {
                 };
                 (data.len() as u64 <= limit).then(|| out.write_all(data).unwrap())
             };
-            self.u.fetch(get, |_, _| Some(true)).is_some()
+            self.u.fetch(0, get, |_, _| Some(true)) == Some(true)
         }
 
         fn fetch(&self, version: Version, exe: &[u8]) -> bool {
@@ -610,9 +687,9 @@ mod tests {
             };
             out.write_all(data).ok()
         };
-        assert!(c.u.fetch(get, |_, _| None).is_none());
+        assert!(c.u.fetch(0, get, |_, _| None).is_none());
         assert!(!c.u.file("bad.txt").exists(), "알 수 없으면 다음에 다시 해 본다");
-        assert!(c.u.fetch(get, probe).is_none(), "실행 파일이 아니다");
+        assert!(c.u.fetch(0, get, probe).is_none(), "실행 파일이 아니다");
         assert!(!c.u.file("new.exe").exists() && !c.u.file("tmp.exe").exists());
         assert!(!c.fetch(V2, NEW), "다시 받지 않는다");
         assert!(c.fetch(Version(0, 2, 1), NEW), "그다음 버전은 받는다");
@@ -686,6 +763,49 @@ mod tests {
         assert_eq!((c.u.trial(), c.program()), (None, OLD.to_vec()));
         assert!(!c.fetch(V2, NEW), "실패한 버전은 다시 받지 않는다");
         assert!(c.fetch(Version(0, 3, 0), NEW));
+    }
+
+    /// 버튼으로 확인할 때는 최신인 것과 실패를 구별해야 한다.
+    #[test]
+    fn tells_latest_from_failed() {
+        let c = case("latest");
+        let ask = |version, right: bool| {
+            let text = manifest(version, NEW).to_text();
+            let mut signature = signer::sign(&c.private, text.as_bytes()).unwrap();
+            signature[0] ^= !right as u8;
+            let get = |name: &str, _: u64, out: &mut dyn Write| {
+                let data = match name {
+                    "update.txt" => text.as_bytes(),
+                    "update.sig" => &signature,
+                    _ => NEW,
+                };
+                out.write_all(data).ok()
+            };
+            c.u.fetch(0, get, |_, _| Some(true))
+        };
+        assert_eq!(ask(V1, true), Some(false));
+        assert_eq!(ask(Version(0, 0, 9), true), Some(false));
+        assert_eq!(ask(V1, false), None, "서명이 틀리면 최신이라고 하지 않는다");
+        assert_eq!(ask(V2, false), None);
+        assert_eq!(c.u.fetch(0, |_, _, _| None, |_, _| Some(true)), None, "인터넷이 끊겼다");
+        assert!(!c.u.prepare_now(), "받아 둔 것이 없다");
+        assert_eq!(ask(V2, true), Some(true));
+        assert_eq!(ask(V2, true), Some(true), "이미 받아 두었다");
+        assert!(c.u.prepare_now() && c.u.swap());
+        assert_eq!(c.program(), NEW);
+    }
+
+    /// 새 버전이 정상인지 확인되기 전에 버튼을 눌러도 되돌리거나 실패로 세지 않는다.
+    #[test]
+    fn button_never_disturbs_a_trial() {
+        let mut c = Case::swapped("trial");
+        c.u.version = V2;
+        for runs in [0, 1, FAILED] {
+            c.u.set_trial(V2, runs).unwrap();
+            assert!(!c.u.prepare_now());
+            assert_eq!(c.u.trial(), Some((V2, runs)));
+        }
+        assert_eq!(c.program(), NEW);
     }
 
     #[test]

@@ -171,6 +171,10 @@ pub const TEXT: super::Table = &[
     ("Updates", "更新"),
     ("&Update automatically", "自动更新(&U)"),
     ("Checks once a day and updates the next time PawMill starts.", "每天检查一次新版本，下次启动时更新。"),
+    ("Check for updates &now", "立即检查更新(&N)"),
+    ("Checking. If there is a new version, PawMill downloads it and restarts.", "正在检查。如果有新版本，将下载并重新启动应用。"),
+    ("You have the latest version. ({})", "已是最新版本。({})"),
+    ("Couldn't update.\nCheck your internet connection and try again in a moment.", "更新失败。\n请检查网络连接，稍后再试。"),
     ("Microsoft Store keeps this app up to date.", "由 Microsoft Store 负责更新。"),
     ("Not available in this build.\nOnly the version from GitHub updates itself.", "自行构建的版本无法使用此功能。\n只有从 GitHub 下载的版本会自动更新。"),
 
