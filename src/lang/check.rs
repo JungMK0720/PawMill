@@ -104,6 +104,11 @@ fn tokens(code: &str) -> Vec<(usize, Token)> {
     out
 }
 
+/*
+ * Fixed: 29DEC2026
+ * Purpose: 동물 표의 맨 앞에 붙은 분류를 건너뜀
+ * Expected Effect: Missing translations of friend names are still found
+ */
 /// `tr!`, `trf!`, `friend!`, `skin!`에 적힌 영어 문구와 줄 번호. 그 자리에 문구가 없으면 `Err`다.
 fn english(code: &str) -> Vec<(usize, Result<String, String>)> {
     let tokens = tokens(code);
@@ -113,7 +118,9 @@ fn english(code: &str) -> Vec<(usize, Result<String, String>)> {
         let skip = match name.as_str() {
             "tr" | "trf" => 1,
             // 이름표, 한국어 이름, 영어 이름
-            "friend" | "skin" => 2,
+            "skin" => 2,
+            // 맨 앞에 분류가 하나 더 있다
+            "friend" => 3,
             _ => continue,
         };
         let next = |n: usize| tokens.get(i + n).map(|t| &t.1);
@@ -223,7 +230,7 @@ fn reads_texts_from_code() {
             tr!("안", "inner"),
             '\''
         );
-        friend!("dog", "강아지", "Dog", 0, "me")
+        friend!(Dogs, "dog", "강아지", "Dog", 0, "me")
         tr!(["가"], ["a"]);
         macro_rules! friend { ($id:literal) => { friend!(@ $id, $ko, $en) } }
     "##;

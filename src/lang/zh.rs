@@ -40,6 +40,8 @@ pub const TEXT: super::Table = &[
 
     // 동물과 운동
     ("Dog", "小狗"),
+    ("Maltese", "马尔济斯"),
+    ("Poodle", "贵宾犬"),
     ("Rabbit", "兔子"),
     ("Pig", "小猪"),
     ("Chicken", "小鸡"),
@@ -63,6 +65,9 @@ pub const TEXT: super::Table = &[
     ("Friends", "伙伴"),
     ("Workouts", "运动"),
     ("Skins", "皮肤"),
+    ("Dogs", "狗狗"),
+    ("Farm", "农场"),
+    ("Wild and mythical", "野生与传说"),
     ("{} · with you", "{} · 陪伴中"),
     ("{} · now", "{} · 进行中"),
     ("{} · in use", "{} · 使用中"),
