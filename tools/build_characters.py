@@ -19,6 +19,8 @@ N, FLOOR = 128, 120
 # 이름: (4방향, 달리기, 휴식, 휴식 시트에서 좌우를 뒤집을 칸)
 CAST = {
     "dog": ("dog-turnaround-v1.jpg", "dog-run-v1.jpg", "dog-rest-v2.png", (0, 2)),
+    "maltese": ("maltese-turnaround-v3.png", "maltese-run-v1.png", "maltese-rest-v1.png", ()),
+    "poodle": ("poodle-turnaround-v2.png", "poodle-run-v1.png", "poodle-rest-v1.png", ()),
     "rabbit": ("rabbit-turnaround-v3.png", "rabbit-run-v1.png", "rabbit-rest-v1.png", ()),
     "pig": ("pig-turnaround-v1.png", "pig-run-v1.png", "pig-rest-v1.png", ()),
     "chicken": ("chicken-turnaround-v1.png", "chicken-run-v1.png", "chicken-rest-v1.png", ()),
@@ -32,11 +34,16 @@ CAST = {
     "dragon": ("dragon-turnaround-v1.png", "dragon-run-v1.png", "dragon-rest-v1.png", (2,)),
 }
 # 초안의 픽셀 격자가 조금씩 휘고 소품이 작아 세밀하게 정리하는 이름
-FINE = ("sheep", "horse", "monkey", "rat", "snake", "tiger", "dragon")
+FINE = ("maltese", "poodle", "sheep", "horse", "monkey", "rat", "snake", "tiger", "dragon")
 # 걷기 두 장면이 거의 같아 하나를 다리가 모이는 달리기 장면으로 바꾸는 이름
 SAME_WALK = ("dog", "chicken")
 # 달리기 장면은 머리가 낮아 대신 4방향의 오른쪽 서기 장면으로 바꾸는 이름
 STAND_WALK = ("tiger",)
+# 소품의 색이 털에 잘못 찍힌 점: (장면, x, y, 본뜰 x, 본뜰 y)
+DOTS = {
+    "maltese": ((1, 76, 38, 75, 38), (1, 50, 114, 49, 114), (1, 68, 71, 71, 56), (3, 91, 58, 90, 33),
+                (3, 26, 78, 26, 77), (3, 91, 81, 91, 80), (6, 89, 80, 89, 79)),
+}
 
 
 def cells(sheet):
@@ -69,6 +76,9 @@ def steady(frames):
     return [ImageChops.offset(f, N // 2 - mid - d, 0) for f, d in zip(frames, dx)]
 
 
+# Fixed: 29DEC2026
+# Purpose: 소품의 색이 털에 잘못 찍힌 점을 고침
+# Expected Effect: No stray red or yellow pixels on the white fur; the other sheets stay identical.
 # Fixed: 24DEC2026
 # Purpose: 새 7마리는 휘는 격자를 따라가며 정리하고, 달리기와 걷기에서 머리의 가로 위치를 맞춤
 # Expected Effect: Clean outlines and a steady head for the new cast; the first five sheets stay identical.
@@ -97,6 +107,8 @@ def build(name):
         frames[5] = place(cells(sheet)[3], FLOOR)
     if name in FINE:
         frames[:4], frames[4:6] = steady(frames[:4]), steady(frames[4:6])
+    for i, x, y, u, v in DOTS.get(name, ()):
+        frames[i].putpixel((x, y), frames[i].getpixel((u, v)))
     strip = Image.new("RGBA", (N * 8, N))
     for i, f in enumerate(frames):
         strip.paste(f, (i * N, 0))

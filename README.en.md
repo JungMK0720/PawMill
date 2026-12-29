@@ -28,28 +28,28 @@ Track your workday automatically with no start or stop button. As your hours add
 2. Move the file to a folder you plan to keep it in, then run it. Auto-start remembers that location.
 3. The first time you run it, you may see a "Windows protected your PC" warning. The app does not have Windows code signing to verify the developer. If you downloaded the file from the page above, click `More info` → `Run anyway`.
 
-Note: New versions download automatically and apply the next time you run the app.
+Note: New versions download automatically and apply the next time you run the app. In Settings under `General`, clicking `Check for updates now` looks for a new version right away, and if one is available, the app downloads it and restarts.
 
 ## Features
 
 - **Lightweight.** Uses about 2 MB of memory during normal use, as shown in Task Manager.
 - **Stays out of the way.** Clicks pass right through the animal on screen to the window behind it, and it hides automatically during full-screen mode.
 - **No install needed.** Runs as a single executable file with no login and no server.
-- **Statistics window.** View totals for today, this week, this month, and all time, plus a 7-day chart and hourly activity. You can remove mistakenly counted time (you cannot add time manually) and export your records as CSV.
+- **Statistics window.** View totals for today, this week, this month, and all time, plus a 7-day chart and hourly activity. You can remove mistakenly counted time (you cannot add time manually) and export your records as CSV. Save this week's work time and your currently selected animal to your PC as a single PNG picture. Click `Save week as picture…` in the stats window to save it; the app never uploads or sends it anywhere.
 - **Multi-PC sync (off by default).** Pick a sync folder that appears as a regular folder on your PC, such as OneDrive, Google Drive, or Dropbox, to merge your logs. Time spent on two PCs at once is counted only once.
 - **Customizable.** Pair any unlocked animal with any unlocked workout, and use skins to change the colors of the windows and workout equipment. If Windows is in dark mode, the Night skin applies automatically, and you can turn this off in settings. You can also make your own skin in Notepad ([Making a skin](docs/SKINS.md#making-a-skin)).
 
 | Collection | Statistics | Settings (Night skin) |
 | :---: | :---: | :---: |
-| <img src="docs/images/en-dex.png" width="250" alt="Collection window with animals, workouts, and skins tabs, showing dog, rabbit, pig, and chicken unlocked, and cow and sheep as silhouettes"> | <img src="docs/images/en-stats.png" width="250" alt="Statistics window showing today, weekly, monthly, and total hours with a 7-day chart and hourly activity"> | <img src="docs/images/en-settings.png" width="250" alt="Settings window using the Night skin, showing idle threshold settings and the last 7 days calculated for each threshold"> |
+| <img src="docs/images/en-dex.png" width="250" alt="Collection window with Friends, workouts, and skins tabs at the top and Dogs, Farm, and Wild and mythical categories underneath. The Friends tab is open to Dogs, showing Dog, Maltese, and Poodle cards side by side with Maltese selected and one empty To Be Opened card below them."> | <img src="docs/images/en-stats.png" width="250" alt="Statistics window showing today, weekly, monthly, and total hours with a 7-day chart and hourly activity"> | <img src="docs/images/en-settings.png" width="250" alt="Settings window using the Night skin, showing idle threshold settings and the last 7 days calculated for each threshold"> |
 
 ## Collection
 
-New animals, workouts, and skins unlock as your total work hours add up. Click a card in the collection to choose what to use. Anything you unlock stays unlocked even if you delete your records.
+New animals, workouts, and skins unlock as your total work hours add up. Click a card in the collection to choose what to use. The Friends tab is split into three categories (Dogs, Farm, and Wild and mythical), and clicking one shows only the animals in that category. Anything you unlock stays unlocked even if you delete your records.
 
 | Type | From the start | Unlocked by total hours |
 | --- | --- | --- |
-| Animals | Dog | Rabbit 10h, Pig 30h, Chicken 100h, Cow 300h, Sheep 500h, Horse 750h, Monkey 1,000h, Rat 1,500h, Snake 2,000h, Tiger 2,500h, Dragon 3,000h |
+| Animals | Dog, Maltese, Poodle | Rabbit 10h, Pig 30h, Chicken 100h, Cow 300h, Sheep 500h, Horse 750h, Monkey 1,000h, Rat 1,500h, Snake 2,000h, Tiger 2,500h, Dragon 3,000h |
 | Workouts | Treadmill | Hiking 5h, Cycling 20h, Stair climber 75h, Pull-ups 150h, Deadlifts 250h |
 | Skins | Classic, Night | Blossom 50h, Winter 200h |
 

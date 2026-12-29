@@ -80,16 +80,16 @@
 직접 코드에 넣고 PR(고친 내용을 합쳐 달라는 요청)로 보낼 때는 아래 순서대로 하세요.
 
 1. 기본 그림을 `art/characters/이름표/sprites.png`에 둡니다. 이름표는 `fox`처럼 영어 소문자로 씁니다. 운동 그림도 있으면 `art/characters/이름표/workouts.png`에 둡니다.
-2. `src/friends.rs`의 `FRIENDS`에 한 줄을 더합니다. 값은 이름표, 한국어 이름, 영어 이름, 여는 데 필요한 누적 작업시간(시간 단위), 제작자 이름 순서이며, 오래 일해야 열리는 캐릭터일수록 아래쪽에 둡니다.
+2. `src/friends.rs`의 `FRIENDS`에 한 줄을 더합니다. 값은 분류, 이름표, 한국어 이름, 영어 이름, 여는 데 필요한 누적 작업시간(시간 단위), 제작자 이름 순서입니다. 분류에는 `Dogs`(도감의 강아지), `Farm`(농장), `Wild`(야생과 전설) 가운데 하나를 적고, 강아지도 농장 동물도 아니면 `Wild`를 고릅니다. 줄은 분류와 상관없이 오래 일해야 열리는 캐릭터일수록 아래쪽에 둡니다.
 
    ```rust
-   friend!("fox", "여우", "Fox", 600, "제작자 이름"),
+   friend!(Wild, "fox", "여우", "Fox", 600, "제작자 이름"),
    ```
 
    운동 그림도 있으면 줄 끝에 `workouts`를 붙입니다.
 
    ```rust
-   friend!("fox", "여우", "Fox", 600, "제작자 이름", workouts),
+   friend!(Wild, "fox", "여우", "Fox", 600, "제작자 이름", workouts),
    ```
 
 3. 해금 시간은 다른 동물, 운동, 스킨과 겹치지 않게 정합니다. 지금 쓰는 시간은 5, 10, 20, 30, 50, 75, 100, 150, 200, 250, 300, 500, 750, 1000, 1500, 2000, 2500, 3000입니다.
@@ -181,16 +181,16 @@ No coding is needed. Open the [new issue page](https://github.com/JungMK0720/Paw
 To add the character yourself and open a pull request (PR), follow these steps:
 
 1. Save your base sheet to `art/characters/<id>/sprites.png`. Use lowercase English letters for `<id>`, such as `fox`. If you also drew workout art, save it to `art/characters/<id>/workouts.png`.
-2. Add one line to `FRIENDS` in `src/friends.rs`. The fields are `<id>`, Korean name, English name, work hours needed to unlock, and creator name. Put characters with longer unlock times further down the list.
+2. Add one line to `FRIENDS` in `src/friends.rs`. The fields are category, `<id>`, Korean name, English name, work hours needed to unlock, and creator name. For the category, enter `Dogs`, `Farm`, or `Wild` to match the collection's "Dogs", "Farm", and "Wild and mythical" sections, and use `Wild` if the character is neither a dog nor a farm animal. Put characters with longer unlock times further down the list, regardless of category.
 
    ```rust
-   friend!("fox", "여우", "Fox", 600, "Your name"),
+   friend!(Wild, "fox", "여우", "Fox", 600, "Your name"),
    ```
 
    If you included workout art, add `workouts` at the end of the line:
 
    ```rust
-   friend!("fox", "여우", "Fox", 600, "Your name", workouts),
+   friend!(Wild, "fox", "여우", "Fox", 600, "Your name", workouts),
    ```
 
 3. Pick an unlock time that does not overlap with any other character, workout, or skin. Hours already in use are 5, 10, 20, 30, 50, 75, 100, 150, 200, 250, 300, 500, 750, 1000, 1500, 2000, 2500, and 3000.

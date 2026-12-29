@@ -2,7 +2,7 @@
 
 [English](#privacy-policy)
 
-마지막 수정: 2026-12-26
+마지막 수정: 2026-12-28
 
 총총(PawMill)은 개발자에게 아무 정보도 보내지 않습니다.
 계정, 서버, 광고, 사용 통계 수집이 없으며, 기록은 사용자 PC에 저장합니다.
@@ -39,9 +39,12 @@
 
 ### 업데이트 확인
 
-GitHub에서 받은 앱은 하루 한 번 새 버전이 있는지 GitHub에 확인하고, 있으면 내려받습니다.
-웹사이트를 열 때처럼 GitHub가 IP 주소(인터넷 주소)를 볼 수 있습니다.
-원하지 않으면 설정에서 끌 수 있습니다. Microsoft Store에서 설치한 앱은 접속하지 않습니다.
+GitHub에서 받은 앱은 하루 한 번 새 버전이 있는지 GitHub에 자동으로 확인하고, 있으면 내려받습니다.
+설정의 `일반`에서 `지금 업데이트 확인` 버튼을 누를 때도 바로 확인하고, 새 버전이 있으면 내려받은 뒤 앱이 다시 켜집니다.
+이렇게 확인하거나 내려받을 때는 웹사이트를 열 때처럼 GitHub가 IP 주소(인터넷 주소)를 볼 수 있습니다.
+자동 확인을 원하지 않으면 설정에서 끌 수 있습니다.
+다만 꺼 두어도 버튼은 쓸 수 있으며, 누르면 GitHub에 접속합니다.
+Microsoft Store에서 설치한 앱에는 이 버튼이 없고 Store가 업데이트하므로 GitHub에 접속하지 않습니다.
 
 ### 여러 PC 연동
 
@@ -65,7 +68,7 @@ GitHub에서 받은 앱은 하루 한 번 새 버전이 있는지 GitHub에 확�
 
 [한국어](#개인정보-처리방침)
 
-Last updated: December 26, 2026
+Last updated: December 28, 2026
 
 PawMill sends nothing to the developer.
 There are no accounts, servers, ads, or analytics, and your records are saved on your PC.
@@ -102,9 +105,12 @@ PawMill does not read which keys you press or what is on your screen.
 
 ### Update checks
 
-If you downloaded PawMill from GitHub, it checks GitHub once a day for a new version and downloads it if one is available.
-As with visiting any website, GitHub can see your IP address.
-You can turn this off in settings. If you installed PawMill from the Microsoft Store, it does not connect.
+If you downloaded the app from GitHub, it automatically checks GitHub once a day for a new version and downloads it if one is available.
+Clicking `Check for updates now` under `General` in Settings also checks right away, and if a new version is available, the app downloads it and restarts.
+Whenever it checks or downloads, GitHub can see your IP address (internet address), just like when you open a website.
+You can turn off automatic checks in Settings if you do not want them.
+The button still works when automatic checks are off, and clicking it connects to GitHub.
+The Microsoft Store version does not include this button and is updated by the Store, so it does not connect to GitHub.
 
 ### Syncing across PCs
 

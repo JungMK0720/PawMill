@@ -40,6 +40,8 @@ pub const TEXT: super::Table = &[
 
     // 동물과 운동
     ("Dog", "イヌ"),
+    ("Maltese", "マルチーズ"),
+    ("Poodle", "プードル"),
     ("Rabbit", "ウサギ"),
     ("Pig", "ブタ"),
     ("Chicken", "ニワトリ"),
@@ -63,6 +65,9 @@ pub const TEXT: super::Table = &[
     ("Friends", "仲間"),
     ("Workouts", "運動"),
     ("Skins", "スキン"),
+    ("Dogs", "イヌ"),
+    ("Farm", "牧場"),
+    ("Wild and mythical", "野生と伝説"),
     ("{} · with you", "{} · 選択中"),
     ("{} · now", "{} · 選択中"),
     ("{} · in use", "{} · 使用中"),
@@ -139,6 +144,10 @@ pub const TEXT: super::Table = &[
     ("Export CSV…", "CSV エクスポート…"),
     ("Export CSV", "CSV のエクスポート"),
     ("CSV file", "CSV ファイル"),
+    ("Save week as picture…", "画像で保存…"),
+    ("Save this week as a picture", "今週の記録を画像で保存"),
+    ("PNG image", "PNG 画像"),
+    ("Work time this week", "今週の作業時間"),
     ("date,start,end,minutes", "日付,開始,終了,分"),
 
     // 설정: 일반
@@ -167,6 +176,10 @@ pub const TEXT: super::Table = &[
     ("Updates", "更新"),
     ("&Update automatically", "自動的に更新(&U)"),
     ("Checks once a day and updates the next time PawMill starts.", "1 日 1 回新しいバージョンを確認し、次の起動時に適用します。"),
+    ("Check for updates &now", "今すぐ更新を確認(&N)"),
+    ("Checking. If there is a new version, PawMill downloads it and restarts.", "確認しています。新しいバージョンがあれば、ダウンロードしてアプリを再起動します。"),
+    ("You have the latest version. ({})", "最新バージョンです。({})"),
+    ("Couldn't update.\nCheck your internet connection and try again in a moment.", "更新できませんでした。\nインターネット接続を確認し、しばらくしてからもう一度押してください。"),
     ("Microsoft Store keeps this app up to date.", "Microsoft Store が自動的に更新します。"),
     ("Not available in this build.\nOnly the version from GitHub updates itself.", "自分でビルドしたアプリでは使えません。\nGitHub で配布しているアプリだけが自動更新されます。"),
 

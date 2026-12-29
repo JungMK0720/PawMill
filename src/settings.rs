@@ -82,6 +82,7 @@ const HOTKEY: i32 = 35;
 const HOTKEY_OFF: i32 = 36;
 const HOTKEY_NOTE: i32 = 37;
 const AUTO_UPDATE: i32 = 38;
+const UPDATE_NOW: i32 = 39;
 /// 이 번호부터 일반, 읽기, 회의 순서로 셋이다
 const MINUTES: i32 = 40;
 const MINUTES_NOTE: i32 = 43;
@@ -113,6 +114,7 @@ const SKIN_NOTE: i32 = 72;
 const FOLLOW_DARK: i32 = 73;
 const SKIN_FOLDER: i32 = 74;
 const SPONSOR: i32 = 75;
+const UPDATE_NOTE: i32 = 76;
 
 /// 언어 고르기의 순서
 fn languages() -> impl Iterator<Item = Language> {
@@ -156,6 +158,17 @@ struct View {
     skin_problem: Option<String>,
     /// 방금 누른 핫키로 바꾸지 않은 까닭
     hotkey_problem: Option<String>,
+    update: Update,
+}
+
+/// 지금 업데이트 확인을 누른 뒤의 상태
+#[derive(Default)]
+enum Update {
+    #[default]
+    Idle,
+    Checking(update::Checking),
+    Latest,
+    Failed,
 }
 
 thread_local! {
@@ -367,6 +380,11 @@ fn row_heights(window: HWND) {
 }
 
 /*
+ * Fixed: 28DEC2026
+ * Purpose: 새 버전을 바로 확인하고 받는 버튼 추가
+ * Expected Effect: People can get a new version right away instead of waiting a day
+ */
+/*
  * Fixed: 24DEC2026
  * Purpose: 고를 수 있는 언어를 늘리고, 시험 번역이면 알려 달라는 안내를 보여줌
  * Expected Effect: Users find their own language by its own name, and know where to report odd wording
@@ -412,6 +430,15 @@ fn general_page(window: HWND) {
     };
     note(window, HINT, about, (X + 18, y + 304, W - 18, 38));
     ui::enable(window, AUTO_UPDATE, blocked.is_none(), LANGUAGE);
+    if blocked.is_none() {
+        button(
+            window,
+            UPDATE_NOW,
+            tr!("지금 업데이트 확인(&N)", "Check for updates &now"),
+            (X + 18, y + 334, 190),
+        );
+        note(window, UPDATE_NOTE, "", (X + 18, y + 366, W - 18, 38));
+    }
 }
 
 fn screen_page(window: HWND) {
@@ -695,7 +722,13 @@ fn refresh(window: HWND, fresh: bool) {
     }
 }
 
+/*
+ * Fixed: 28DEC2026
+ * Purpose: 지금 업데이트 확인을 누른 결과를 보여줌
+ * Expected Effect: People see whether a new version was found
+ */
 fn show_general(window: HWND) {
+    show_update(window);
     let Some((language, wanted, auto_update, real)) = with_app(|a| {
         let c = &a.config;
         (c.language, c.hotkey, c.auto_update, a.hotkey)
@@ -720,6 +753,62 @@ fn show_general(window: HWND) {
         "Hides or shows the animal.\nClick the box, then press the keys you want."
     );
     tell(window, HOTKEY_NOTE, problem.as_deref().unwrap_or(about), problem.is_some());
+}
+
+/// 확인이 끝났는지 보고 결과를 알린다. 새 버전을 받았으면 앱을 다시 켠다.
+fn show_update(window: HWND) {
+    let done = with_view(|v| match &mut v.update {
+        Update::Checking(c) => c.found(),
+        _ => None,
+    });
+    if let Some(found) = done.flatten() {
+        let ready = matches!(found, update::Found::Ready);
+        if ready {
+            // 다른 칸에 적던 것이 있으면 먼저 저장한다
+            commit(window);
+        }
+        if ready && update::restart() {
+            if let Some(main) = with_app(|a| a.window) {
+                unsafe { PostMessageW(main, WM_CLOSE, 0, 0) };
+            }
+            // 앱이 곧 끝난다
+            return;
+        }
+        let latest = matches!(found, update::Found::Latest);
+        with_view(|v| v.update = if latest { Update::Latest } else { Update::Failed });
+    }
+    let Some((text, problem, busy)) = with_view(|v| match v.update {
+        Update::Idle => (String::new(), false, false),
+        Update::Checking(_) => (
+            tr!(
+                "확인하는 중입니다. 새 버전이 있으면 받아서 앱을 다시 켭니다.",
+                "Checking. If there is a new version, PawMill downloads it and restarts."
+            )
+            .into(),
+            false,
+            true,
+        ),
+        Update::Latest => (
+            trf!("최신 버전입니다. ({})", "You have the latest version. ({})", env!("CARGO_PKG_VERSION")),
+            false,
+            false,
+        ),
+        Update::Failed => (
+            tr!(
+                "업데이트하지 못했습니다.\n인터넷 연결을 확인하고 잠시 뒤 다시 눌러 주세요.",
+                "Couldn't update.\nCheck your internet connection and try again in a moment."
+            )
+            .into(),
+            true,
+            false,
+        ),
+    }) else {
+        return;
+    };
+    if !item(window, UPDATE_NOW).is_null() {
+        ui::enable(window, UPDATE_NOW, !busy, AUTO_UPDATE);
+        tell(window, UPDATE_NOTE, &text, problem);
+    }
 }
 
 fn show_screen(window: HWND, fresh: bool) {
@@ -1306,6 +1395,11 @@ fn click(window: HWND, id: i32) {
         AUTO_UPDATE => {
             save(window, "auto_update", if on() { "on" } else { "off" });
         }
+        UPDATE_NOW => {
+            let update = update::check_now().map_or(Update::Failed, Update::Checking);
+            with_view(|v| v.update = update);
+            show_update(window);
+        }
         RULE_DELETE => delete_rule(window),
         RULE_ADD => add_rule(window),
         RULE_RUNNING => pick_running(window),
@@ -1385,7 +1479,7 @@ unsafe extern "system" fn proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
             let id = GetDlgCtrlID(lp as HWND);
             if with_view(|v| v.red.contains(&id)) == Some(true) {
                 SetTextColor(wp as HDC, ui::native(PROBLEM));
-            } else if matches!(id, HINT | HOTKEY_NOTE | RULE_NOTE | SKIN_NOTE)
+            } else if matches!(id, HINT | HOTKEY_NOTE | RULE_NOTE | SKIN_NOTE | UPDATE_NOTE)
                 || (0..3).contains(&(id - MINUTES_NOTE))
             {
                 SetTextColor(wp as HDC, ui::native(ui::FAINT));

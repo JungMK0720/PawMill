@@ -10,6 +10,7 @@
 #[cfg(not(windows))]
 compile_error!("Windows에서만 실행됩니다");
 
+mod card;
 mod crypto;
 mod dex;
 mod dialog;
@@ -768,6 +769,24 @@ impl App {
         records::replace(path, &day::csv(&spans, system::utc_offset()))
     }
 
+    /// 이번 주 작업시간과 지금 고른 동물을 PNG 한 장으로 저장한다.
+    pub(crate) fn export_card(&mut self, path: &Path) -> io::Result<()> {
+        let now = system::now();
+        self.count(now);
+        let (offset, hour) = (system::utc_offset(), self.config.day_start_hour);
+        let (week, today) = (day::week_start(now, offset, hour), day::day_start(now, offset, hour));
+        let spans = self.history()?.spans(&self.config.limits);
+        let begin = |i: usize| week + i as i64 * 86_400;
+        let card = card::Card {
+            sheet: &self.sheet,
+            workout: self.workout,
+            paint: &self.paint,
+            days: std::array::from_fn(|i| records::total_in(&spans, begin(i), begin(i + 1))),
+            today: ((today - week) / 86_400) as usize,
+        };
+        records::replace(path, &card.png().map_err(io::Error::other)?)
+    }
+
     /// 연동 상태. 메모리에 있는 값이라 폴더가 느려도 바로 읽힌다.
     pub(crate) fn sync_status(&self) -> sync::Status {
         self.store.sync_status().clone()
@@ -1004,6 +1023,11 @@ fn adopt(dir: &Path) -> bool {
 }
 
 /*
+ * Fixed: 28DEC2026
+ * Purpose: 업데이트 시험용 빌드는 --data 없이 켜지지 않게 함
+ * Expected Effect: A leftover test build can never run in place of the real app
+ */
+/*
  * Fixed: 26DEC2026
  * Purpose: 스토어판을 처음 켜면 GitHub판의 기록을 먼저 가져옴
  * Expected Effect: People who move to the Store edition keep their hours
@@ -1022,6 +1046,9 @@ fn main() {
         return pick::run(&args[1..]);
     }
     let options = options();
+    if update::TEST && options.data.is_none() {
+        return;
+    }
     // 그림 파일을 실행 파일에 끌어다 놓으면 경로가 첫 인자로 온다
     let preview = args.first().filter(|a| a.to_lowercase().ends_with(".png"));
     let testing = options.data.is_some() || preview.is_some();
