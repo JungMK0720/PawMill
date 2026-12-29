@@ -30,6 +30,7 @@ use pawmill::{
     friends::FRIENDS,
     hotkey::Hotkey,
     lang,
+    memory::{grow_stack, Patient},
     prize::Prize,
     records::{self, History, Rules, Store},
     render::{self, Paint, Scene, Sheet},
@@ -57,6 +58,10 @@ use windows_sys::Win32::{
     System::{LibraryLoader::GetModuleHandleW, RemoteDesktop::*, Threading::CreateMutexW},
     UI::{HiDpi::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
+
+/// 다른 앱이 PC의 메모리를 다 썼을 때 꺼지지 않게 한다
+#[global_allocator]
+static HEAP: Patient = Patient;
 
 const ANIMATE: usize = 1;
 const TICK: usize = 2;
@@ -1023,6 +1028,11 @@ fn adopt(dir: &Path) -> bool {
 }
 
 /*
+ * Fixed: 30DEC2026
+ * Purpose: 스택을 미리 받아 두고, 오류로 꺼지면 다시 켜지도록 Windows에 등록함
+ * Expected Effect: The app survives when the PC runs out of memory, and after a crash it is back in seconds without a click
+ */
+/*
  * Fixed: 28DEC2026
  * Purpose: 업데이트 시험용 빌드는 --data 없이 켜지지 않게 함
  * Expected Effect: A leftover test build can never run in place of the real app
@@ -1045,6 +1055,7 @@ fn main() {
     if args.first().is_some_and(|a| a == "--pick") {
         return pick::run(&args[1..]);
     }
+    grow_stack();
     let options = options();
     if update::TEST && options.data.is_none() {
         return;
@@ -1215,6 +1226,9 @@ fn main() {
         });
         WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
 
+        if !testing || update::TEST {
+            system::restart_after_crash();
+        }
         if !testing && (adopted && dialog::moved() || first_run && dialog::welcome()) {
             system::set_autostart(true);
         }

@@ -11,6 +11,7 @@ pub mod friends;
 pub mod gear;
 pub mod hotkey;
 pub mod lang;
+pub mod memory;
 pub mod prize;
 pub mod records;
 pub mod release;

@@ -6,7 +6,7 @@
  * 읽은 앱 경로와 창 제목은 저장하지 않는다.
  */
 
-use crate::packaged;
+use crate::{packaged, update};
 use pawmill::{lang::Lang, tr};
 use std::{
     mem::{size_of, zeroed},
@@ -16,7 +16,9 @@ use windows_sys::Win32::{
     Foundation::*,
     Globalization::GetUserDefaultUILanguage,
     Graphics::Gdi::*,
-    System::{Registry::*, SystemInformation::*, Threading::*, Time::SystemTimeToTzSpecificLocalTime},
+    System::{
+        Recovery::*, Registry::*, SystemInformation::*, Threading::*, Time::SystemTimeToTzSpecificLocalTime,
+    },
     UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
 };
 
@@ -28,6 +30,13 @@ pub fn language() -> Lang {
 /// 지금 쓰지 않는 메모리를 Windows에 돌려준다. 다시 쓰는 부분만 필요할 때 돌아온다.
 pub fn give_back_memory() {
     unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) };
+}
+
+/// 앱이 오류로 꺼지면 Windows가 같은 옵션으로 다시 켜게 한다.
+/// 켠 지 1분이 지난 뒤에 꺼졌을 때만 켜 주므로 켜지고 꺼지기를 되풀이하지 않는다. PC를 다시 켤 때는 자동 시작이 하는 일이라 뺀다.
+pub fn restart_after_crash() {
+    let line: String = update::args().map(|a| format!("\"{}\" ", a.to_string_lossy())).collect();
+    unsafe { RegisterApplicationRestart(wide(line.trim_end()).as_ptr(), RESTART_NO_REBOOT) };
 }
 
 pub fn wide(s: &str) -> Vec<u16> {
