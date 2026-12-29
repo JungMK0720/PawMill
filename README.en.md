@@ -50,7 +50,7 @@ New animals, workouts, and skins unlock as your total work hours add up. Click a
 | Type | From the start | Unlocked by total hours |
 | --- | --- | --- |
 | Animals | Dog, Maltese, Poodle | Rabbit 10h, Pig 30h, Chicken 100h, Cow 300h, Sheep 500h, Horse 750h, Monkey 1,000h, Rat 1,500h, Snake 2,000h, Tiger 2,500h, Dragon 3,000h |
-| Workouts | Treadmill | Hiking 5h, Cycling 20h, Stair climber 75h, Pull-ups 150h, Deadlifts 250h |
+| Workouts | Treadmill | Hiking 5h, Jump rope 15h, Cycling 20h, Hula hoop 40h, Push-ups 60h, Stair climber 75h, Dumbbell curls 125h, Pull-ups 150h, Squats 175h, Deadlifts 250h, Punching bag 350h, Rowing machine 400h, Bench press 600h |
 | Skins | Classic, Night | Blossom 50h, Winter 200h |
 
 Unlock every animal to complete the twelve animals of the East Asian zodiac. The `To Be Opened` slot is open so anyone can create and contribute a new animal or skin.

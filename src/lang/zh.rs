@@ -59,6 +59,14 @@ pub const TEXT: super::Table = &[
     ("Stair climber", "爬楼机"),
     ("Pull-ups", "引体向上"),
     ("Deadlifts", "硬拉"),
+    ("Jump rope", "跳绳"),
+    ("Hula hoop", "转呼啦圈"),
+    ("Dumbbell curls", "哑铃弯举"),
+    ("Squats", "深蹲"),
+    ("Push-ups", "俯卧撑"),
+    ("Punching bag", "打沙袋"),
+    ("Rowing machine", "划船机"),
+    ("Bench press", "卧推"),
 
     // 도감
     ("PawMill Collection", "PawMill 图鉴"),

@@ -208,18 +208,18 @@ mod tests {
         let mut s = restart(&s);
         assert!(!s.unlock(0));
         assert_eq!((s.friend().id, s.workout()), ("pig", Workout::Bike));
-        assert_eq!(s.next().map(Prize::id), Some("blossom"));
+        assert_eq!(s.next().map(Prize::id), Some("hulahoop"));
         // 다시 쌓아도 이미 열린 것 때문에 바뀌는 것은 없다
         assert!(!s.unlock(30 * H));
         assert!(s.unlock(100 * H));
-        assert_eq!(s.next().map(Prize::id), Some("pullup"));
+        assert_eq!(s.next().map(Prize::id), Some("dumbbell"));
     }
 
     #[test]
     fn postponed_greetings_survive_restart_and_lost_time() {
         let mut s = State::default();
         s.unlock(30 * H);
-        for id in ["hike", "rabbit", "bike", "pig"] {
+        for id in ["hike", "rabbit", "jumprope", "bike", "pig"] {
             // 알리기 전에 꺼졌고 그사이 기록도 지워졌다
             s = restart(&s);
             s.unlock(0);
@@ -288,7 +288,7 @@ mod tests {
         s.unlock(0);
         assert_eq!(s.friend().id, "pig");
         let told: Vec<_> = std::iter::from_fn(|| s.greet()).map(Prize::id).collect();
-        assert_eq!(told, ["hike", "bike", "pig"]);
+        assert_eq!(told, ["hike", "jumprope", "bike", "pig"]);
     }
 
     /// 업데이트를 되돌리면 1.0.0이 `open_friends`와 `seen_friends`를 읽는다.

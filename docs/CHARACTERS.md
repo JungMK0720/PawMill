@@ -31,13 +31,14 @@
 
 ## 더 그리고 싶다면: 운동 그림
 
-1.1.0부터 동물은 러닝머신 말고도 다섯 가지 운동을 합니다. `workouts.png`는 선택 사항입니다. 없으면 그 동물은 러닝머신에서만 달리고, 도감의 운동 카드에는 "아직 그림이 없어요"라고 나옵니다.
+동물은 러닝머신 말고도 열세 가지 운동을 더 할 수 있습니다. `workouts.png`는 꼭 넣지 않아도 되는 파일이며, 없으면 그 동물은 러닝머신에서만 달립니다. 모든 운동을 다 그리지 않고 위에서부터 몇 줄만 채워도 됩니다. 파일이 없거나 그림이 빠진 운동은 도감 카드에 "아직 그림이 없어요"라고 표시되고 고를 수 없습니다.
 
-![투명한 배경에 가로 4칸, 세로 5줄로 놓인 픽셀아트 강아지 운동 그림으로, 위에서부터 등산, 자전거, 천국의 계단, 턱걸이, 데드리프트 동작이 줄마다 네 장씩 기구 없이 그려져 있고, 봉이나 자전거 뼈대가 앞에 보여야 하는 자리는 비어 있습니다.](../art/characters/dog/workouts.png)
+![투명한 배경에 가로 4칸, 세로 13줄로 배치한 픽셀아트 강아지 운동 그림으로, 위에서부터 등산, 자전거, 천국의 계단, 턱걸이, 데드리프트, 줄넘기, 훌라후프, 덤벨, 스쿼트, 팔굽혀펴기, 샌드백, 로잉머신, 벤치프레스 동작을 줄마다 네 장씩 기구 없이 그렸고, 봉이나 자전거 뼈대, 줄, 훌라후프, 원판이 몸 앞에 보여야 하는 자리는 비워 두었습니다.](../art/characters/dog/workouts.png)
 
 위 강아지 그림이 예시이며, 몸에 비어 있는 곳은 앱이 그리는 기구가 앞에 보이는 자리입니다.
 
-- 파일과 크기: `workouts.png`, 가로 512 × 세로 640픽셀 (128×128픽셀 칸을 가로 4개, 세로 5줄로 배치)
+- 파일과 크기: `workouts.png`, 모두 그리면 가로 512 × 세로 1664픽셀 (128×128픽셀 칸을 가로 4개, 세로 13줄로 배치)
+  - 일부만 그릴 때는 위에서부터 그린 줄 수 × 128픽셀을 세로 크기로 맞추세요. 중간 줄은 비울 수 없으며, 예전 크기인 512 × 640픽셀(위 다섯 줄)도 그대로 쓸 수 있습니다.
 - 파일 형식, 배경, 색 수(32색 이하), 투명도(0 또는 255) 규칙은 기본 그림과 같습니다. 바닥선 규칙은 없습니다.
 - 칸 순서: 왼쪽에서 오른쪽으로 동작 1~4
 - 기구는 앱이 그리므로 그림에는 동물만 넣습니다. 밑그림 파일([`../art/workouts.png`](../art/workouts.png), 같은 크기와 칸 배치)을 아래에 깔고 그 위에 동물을 그린 뒤, 저장하기 전에 밑그림을 지웁니다.
@@ -51,15 +52,30 @@
 | 3 | 천국의 계단 | 오른쪽 | 계단을 번갈아 딛고 올라서는 4장 |
 | 4 | 턱걸이 | 정면 | 1 팔을 펴고 매달림 → 4 턱이 봉 위로 (네 칸 모두 몸은 봉 뒤, 손만 봉 앞) |
 | 5 | 데드리프트 | 정면 | 1 몸을 굽혀 바닥의 바벨을 잡음 → 4 똑바로 섬 |
+| 6 | 줄넘기 | 정면 | 1 무릎 굽힘(다리 앞 줄), 2 떠서 다리 접음, 3 다리 폄, 4 내려앉음(머리 위 줄). 줄은 앱이 그림 |
+| 7 | 훌라후프 | 정면 | 두 팔을 들고 엉덩이를 왼쪽, 가운데, 오른쪽, 가운데로 흔듦(후프 앞쪽은 배 앞) |
+| 8 | 덤벨 | 정면 | 1 팔을 내림 → 4 덤벨을 어깨까지 듦 |
+| 9 | 스쿼트 | 정면 | 1 바벨을 목 뒤에 메고 섬 → 4 깊이 앉음(몸이 봉 가운데를 가림) |
+| 10 | 팔굽혀펴기 | 오른쪽 | 1 팔을 폄 → 4 가슴이 바닥 가까이 |
+| 11 | 샌드백 | 오른쪽 | 1·3 막는 자세, 2 먼 쪽 팔로 침, 4 가까운 쪽 팔로 침(빨간 글러브도 그림) |
+| 12 | 로잉머신 | 오른쪽 | 1 무릎을 굽혀 앞으로 당겨 앉음 → 4 다리를 펴고 손잡이를 배까지 당김 |
+| 13 | 벤치프레스 | 옆에서 봄(머리가 왼쪽) | 1 누워서 가슴 위에 바벨 → 4 팔을 다 폄(원판은 손 앞) |
 
-정면에서 본 턱걸이는 몸이 철봉 뒤에 놓이고 봉이 얼굴이나 목 앞을 가로지르므로, 네 칸 모두 두 손 사이에서 봉이 지나는 자리를 비워 두고 봉을 쥔 두 손만 봉 위에 그리세요. 봉의 위치는 밑그림 파일에서 확인할 수 있으며, 몸이 봉을 가리면 테스트(`cargo test`)가 실패합니다.
+앱이 기구를 먼저 그리고 그 위에 동물 그림을 얹으므로, 기구가 몸 앞에 보여야 하는 아래 자리는 투명하게 비워 두세요.
+
+- 턱걸이: 네 칸 모두 두 손 사이에서 봉이 지나는 자리 (봉을 쥔 두 손만 봉 위에 그립니다)
+- 줄넘기: 첫 칸에서 다리 앞을 지나는 줄 자리
+- 훌라후프: 네 칸 모두 배 앞을 지나는 훌라후프의 앞쪽 절반 자리
+- 벤치프레스: 네 칸 모두 손 앞에 보이는 둥근 원판 자리
+
+비워 둘 자리는 밑그림 파일에서 볼 수 있고, 몸이 이 기구들을 가리면 테스트(`cargo test`)가 실패합니다.
 
 ## 미리 보기
 
 [최신 버전 페이지](https://github.com/JungMK0720/PawMill/releases/latest)에서 `pawmill.exe`를 받으면 미리 볼 수 있습니다. 이때 작업시간은 기록되지 않습니다.
 
 - `sprites.png`를 `pawmill.exe`에 끌어다 놓으면 러닝머신 위에서 네 동작을 차례로 보여 줍니다.
-- `workouts.png`를 `pawmill.exe`에 끌어다 놓으면 다섯 운동을 차례로 보여 줍니다(쉬는 모습은 강아지로 나옵니다).
+- `workouts.png`를 `pawmill.exe`에 끌어다 놓으면 그림에 들어 있는 운동을 차례로 보여 줍니다(쉬는 모습은 강아지로 나옵니다).
 
 ## 보내기 전에 함께 적을 것
 
@@ -85,16 +101,16 @@
 2. `src/friends.rs`의 `FRIENDS`에 한 줄을 더합니다. 값은 분류, 이름표, 한국어 이름, 영어 이름, 여는 데 필요한 누적 작업시간(시간 단위), 제작자 이름 순서입니다. 분류에는 `Dogs`(도감의 강아지), `Farm`(농장), `Wild`(야생과 전설) 가운데 하나를 적고, 강아지도 농장 동물도 아니면 `Wild`를 고릅니다. 줄은 분류와 상관없이 오래 일해야 열리는 캐릭터일수록 아래쪽에 둡니다.
 
    ```rust
-   friend!(Wild, "fox", "여우", "Fox", 600, "제작자 이름"),
+   friend!(Wild, "fox", "여우", "Fox", 900, "제작자 이름"),
    ```
 
    운동 그림도 있으면 줄 끝에 `workouts`를 붙입니다.
 
    ```rust
-   friend!(Wild, "fox", "여우", "Fox", 600, "제작자 이름", workouts),
+   friend!(Wild, "fox", "여우", "Fox", 900, "제작자 이름", workouts),
    ```
 
-3. 해금 시간은 다른 동물, 운동, 스킨과 겹치지 않게 정합니다. 지금 쓰는 시간은 5, 10, 20, 30, 50, 75, 100, 150, 200, 250, 300, 500, 750, 1000, 1500, 2000, 2500, 3000입니다.
+3. 해금 시간은 다른 동물, 운동, 스킨과 겹치지 않게 정합니다. 지금 쓰는 시간은 5, 10, 15, 20, 30, 40, 50, 60, 75, 100, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600, 750, 1000, 1500, 2000, 2500, 3000입니다.
 4. 일본어와 중국어 이름은 몰라도 됩니다. 두 언어 번역은 `src/lang/ja.rs`, `src/lang/zh.rs`에 있는데, 비워 두고 PR에 적어 두면 만드는 사람이 채웁니다.
 5. `cargo test`를 실행합니다. 규격에 맞지 않는 칸, 겹치는 해금 시간, 빠진 번역 이름이 있으면 알려 줍니다.
 6. 일본어와 중국어 이름 외의 항목을 통과하면 위 내용을 적어 PR을 보냅니다. PR 규칙은 [CONTRIBUTING.md](../CONTRIBUTING.md)에 있습니다.
@@ -134,13 +150,14 @@ Place eight frames side by side in one horizontal image.
 
 ## If you want to draw more: workout art
 
-Starting in 1.1.0, animals can do five workouts besides the treadmill. `workouts.png` is optional. Without it, the character runs only on the treadmill, and its workout card in the collection says "No art yet".
+Animals can do 13 workouts besides the treadmill. `workouts.png` is optional, and without it the animal runs only on the treadmill. You do not have to draw every workout; filling in just the first few rows from the top is fine. If the file is missing or leaves out a workout's row, its collection card says "No art yet" and cannot be selected.
 
-![Pixel-art dog workouts on a transparent background in 4 columns and 5 rows, showing Hiking, Cycling, Stair climber, Pull-ups, and Deadlifts from top to bottom, with four poses per row, no equipment, and empty spots where a bar or bike frame should appear in front.](../art/characters/dog/workouts.png)
+![Pixel-art dog workouts on a transparent background arranged in 4 columns and 13 rows, showing Hiking, Cycling, Stair climber, Pull-ups, Deadlifts, Jump rope, Hula hoop, Dumbbell curls, Squats, Push-ups, Punching bag, Rowing machine, and Bench press from top to bottom, with four poses per row, no equipment, and empty spots where a bar, bike frame, rope, hula hoop, or weight plate should appear in front of the body.](../art/characters/dog/workouts.png)
 
 The dog image above is an example, and the empty spots on the body are where the app draws equipment in front.
 
-- File and size: `workouts.png`, 512 × 640 px (128×128 px frames in a grid of 4 columns by 5 rows)
+- File and size: `workouts.png`, 512 × 1664 px when complete (128×128 px frames in a grid of 4 columns by 13 rows)
+  - For a partial sheet, set the height to the number of rows you drew from the top × 128 px. You cannot skip middle rows, and the older 512 × 640 px size (top five rows) still works.
 - File format, background, color limit (32 or fewer), and alpha (0 or 255) follow the same rules as the base sheet. There is no foot line rule.
 - Column order: poses 1 to 4 from left to right
 - The app draws the equipment, so draw only the animal. Place the guide image ([`../art/workouts.png`](../art/workouts.png), same size and grid layout) on a layer below, draw the animal over it, and delete the guide before saving.
@@ -154,15 +171,30 @@ The dog image above is an example, and the empty spots on the body are where the
 | 3 | Stair climber | Right | Four frames stepping up alternating stairs |
 | 4 | Pull-ups | Front | 1 hanging with arms straight → 4 chin above the bar (all 4 frames: body behind the bar, only hands in front) |
 | 5 | Deadlifts | Front | 1 bending down to grip the barbell on the floor → 4 standing straight |
+| 6 | Jump rope | Front | 1 knees bent (rope in front of legs), 2 tucked in air, 3 extended in air, 4 landing (rope overhead); app draws the rope |
+| 7 | Hula hoop | Front | arms raised, swaying hips left, center, right, center (front half of hoop in front of belly) |
+| 8 | Dumbbell curls | Front | 1 arms down → 4 dumbbells curled to shoulders |
+| 9 | Squats | Front | 1 standing with barbell behind neck → 4 squatting low (body hides center of bar) |
+| 10 | Push-ups | Right | 1 arms straight → 4 chest close to the floor |
+| 11 | Punching bag | Right | 1 and 3 guard stance, 2 far-arm punch, 4 near-arm punch (draw red gloves) |
+| 12 | Rowing machine | Right | 1 knees bent, seated forward → 4 legs straight, handle pulled to belly |
+| 13 | Bench press | Side (head left) | 1 lying down, barbell over chest → 4 arms straight (plates in front of hands) |
 
-In the front-view pull-up, the body sits behind the bar as it runs horizontally across the face or neck, so in all four frames leave empty space where the bar passes between the hands, and draw only the gripping hands in front of the bar. You can check where the bar sits in the guide image, and `cargo test` fails if the body covers the bar.
+Because the app draws equipment first and layers the animal on top, leave these spots transparent wherever equipment should appear in front of the body.
+
+- Pull-ups: where the bar passes between the hands in all four frames (draw only the gripping hands on top of the bar)
+- Jump rope: where the rope passes in front of the legs in the first frame
+- Hula hoop: the front half of the hoop passing in front of the belly in all four frames
+- Bench press: the round weight plates in front of the hands in all four frames
+
+You can check these spots in the guide image, and `cargo test` fails if the body covers them.
 
 ## Previewing your art
 
 Download `pawmill.exe` from the [latest release page](https://github.com/JungMK0720/PawMill/releases/latest) to preview your art. Preview mode does not record any work time.
 
 - Drag `sprites.png` onto `pawmill.exe` to watch all four animations play on the treadmill in order.
-- Drag `workouts.png` onto `pawmill.exe` to watch all five workouts play in order (the resting poses show the dog).
+- Drag `workouts.png` onto `pawmill.exe` to play the workouts included in the image in order (the resting poses show the dog).
 
 ## What to include
 
@@ -188,16 +220,16 @@ To add the character yourself and open a pull request (PR), follow these steps:
 2. Add one line to `FRIENDS` in `src/friends.rs`. The fields are category, `<id>`, Korean name, English name, work hours needed to unlock, and creator name. For the category, enter `Dogs`, `Farm`, or `Wild` to match the collection's "Dogs", "Farm", and "Wild and mythical" sections, and use `Wild` if the character is neither a dog nor a farm animal. Put characters with longer unlock times further down the list, regardless of category.
 
    ```rust
-   friend!(Wild, "fox", "여우", "Fox", 600, "Your name"),
+   friend!(Wild, "fox", "여우", "Fox", 900, "Your name"),
    ```
 
    If you included workout art, add `workouts` at the end of the line:
 
    ```rust
-   friend!(Wild, "fox", "여우", "Fox", 600, "Your name", workouts),
+   friend!(Wild, "fox", "여우", "Fox", 900, "Your name", workouts),
    ```
 
-3. Pick an unlock time that does not overlap with any other character, workout, or skin. Hours already in use are 5, 10, 20, 30, 50, 75, 100, 150, 200, 250, 300, 500, 750, 1000, 1500, 2000, 2500, and 3000.
+3. Pick an unlock time that does not overlap with any other character, workout, or skin. Hours already in use are 5, 10, 15, 20, 30, 40, 50, 60, 75, 100, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600, 750, 1000, 1500, 2000, 2500, and 3000.
 4. Japanese and Chinese translations live in `src/lang/ja.rs` and `src/lang/zh.rs`. Leave them blank and note it in the PR so the maintainer can fill them in.
 5. Run `cargo test`. It flags frames that break the specs, overlapping unlock hours, and missing translated names.
 6. Once everything else passes, open a PR with the details above (leaving Japanese and Chinese names blank is fine if you note it in the PR). See [CONTRIBUTING.md](../CONTRIBUTING.md#contributing-to-pawmill) for PR guidelines.

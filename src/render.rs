@@ -46,23 +46,38 @@ impl Sheet {
     /// 1024x128 PNG를 읽는다. 달리기 4칸, 걷기 2칸, 앉기, 잠자기 순서다. 규격이 다르면 이유를 돌려준다.
     pub fn from_png(data: &[u8]) -> Result<Sheet, String> {
         let mut sheet = Sheet { pixels: vec![], palette: vec![0] };
-        sheet.add(data, (8, 1), (0..4).chain(6..8).chain(4..6))?;
+        sheet.add(data, (8, 1), 0, (0..4).chain(6..8).chain(4..6))?;
         Ok(sheet)
     }
 
-    /// 운동 그림에서 한 줄(4칸)을, 기본 그림에서 쉬는 모습을 가져온다.
+    /*
+     * Fixed: 30DEC2026
+     * Purpose: 나중에 더해진 운동이 없는 옛 그림도 읽음
+     * Expected Effect: Workout art drawn for an older version keeps working after new workouts arrive
+     */
+    /// 운동 그림에서 한 줄(4칸)을, 기본 그림에서 쉬는 모습을 가져온다. 위쪽 줄만 있는 그림도 된다.
     pub fn with_workout(base: &[u8], workouts: &[u8], row: usize) -> Result<Sheet, String> {
         let mut sheet = Sheet { pixels: vec![], palette: vec![0] };
-        sheet.add(workouts, (4, Workout::ALL.len() - 1), row * 4..row * 4 + 4)?;
-        sheet.add(base, (8, 1), 6..8)?;
+        let rows = match rows(workouts) {
+            n if (row + 1..Workout::ALL.len()).contains(&n) => n,
+            _ => Workout::ALL.len() - 1,
+        };
+        sheet.add(workouts, (4, rows), row, 0..4)?;
+        sheet.add(base, (8, 1), 0, 6..8)?;
         Ok(sheet)
     }
 
-    /// 가로와 세로의 칸 수가 `grid`인 PNG에서 `cells`번째 칸들을 뒤에 붙인다.
+    /*
+     * Fixed: 30DEC2026
+     * Purpose: 그림 전체를 풀지 않고 필요한 줄까지만 읽으며 그 줄만 남김
+     * Expected Effect: Changing workouts needs a fifth of the memory it used to, however many workouts there are
+     */
+    /// 가로와 세로의 칸 수가 `grid`인 PNG의 `row`번째 줄에서 `cells`번째 칸들을 뒤에 붙인다.
     fn add(
         &mut self,
         data: &[u8],
         grid: (usize, usize),
+        row: usize,
         cells: impl Iterator<Item = usize>,
     ) -> Result<(), String> {
         let mut decoder = png::Decoder::new(data);
@@ -74,13 +89,24 @@ impl Sheet {
         if size != (w, h) || reader.output_color_type() != (png::ColorType::Rgba, png::BitDepth::Eight) {
             return Err(trf!("{}x{} 8비트 RGBA PNG가 아닙니다", "Not a {}x{} 8-bit RGBA PNG", w, h));
         }
-        let mut image = vec![0; reader.output_buffer_size()];
-        reader.next_frame(&mut image).map_err(|e| e.to_string())?;
+        let mut image = Vec::with_capacity(w * FRAME * 4);
+        if reader.info().interlaced {
+            // 띄엄띄엄 저장한 PNG는 한꺼번에 풀어야 한다
+            let mut all = vec![0; reader.output_buffer_size()];
+            reader.next_frame(&mut all).map_err(|e| e.to_string())?;
+            image.extend_from_slice(&all[row * FRAME * w * 4..][..FRAME * w * 4]);
+        } else {
+            for y in 0..(row + 1) * FRAME {
+                let line = reader.next_row().map_err(|e| e.to_string())?.ok_or("PNG")?;
+                if y >= row * FRAME {
+                    image.extend_from_slice(line.data());
+                }
+            }
+        }
         let image = image.as_chunks::<4>().0;
         for cell in cells {
-            let corner = cell / grid.0 * FRAME * w + cell % grid.0 * FRAME;
             for y in 0..FRAME {
-                for &[r, g, b, a] in &image[corner + y * w..][..FRAME] {
+                for &[r, g, b, a] in &image[y * w + cell * FRAME..][..FRAME] {
                     let color = if a < 128 { 0 } else { u32::from_be_bytes([255, r, g, b]) };
                     let i = self.palette.iter().position(|&x| x == color).unwrap_or_else(|| {
                         self.palette.push(color);
@@ -108,6 +134,12 @@ impl Sheet {
         let rows = rows[0]..=rows[rows.len() - 1];
         (rows.flat_map(|y| (left..=right).map(move |x| at(x, y))).collect(), right + 1 - left)
     }
+}
+
+/// 운동 그림에 몇 줄이 들어 있는지. 파일 머리말만 읽는다.
+pub fn rows(png: &[u8]) -> usize {
+    let height = png.get(20..24).map_or(0, |h| u32::from_be_bytes([h[0], h[1], h[2], h[3]]));
+    height as usize / FRAME
 }
 
 /// 앉아 있는 프레임에서 얼굴만 잘라 한 변이 `size`인 그림(0xAARRGGBB)으로 줄인다. 트레이 아이콘에 쓴다.
@@ -183,6 +215,11 @@ pub fn guide(workout: Workout, frame: usize) -> Vec<u32> {
 }
 
 /*
+ * Fixed: 30DEC2026
+ * Purpose: 새 운동마다 장면의 순서와 빠르기를 정함
+ * Expected Effect: Each new workout moves at a natural pace together with its equipment
+ */
+/*
  * Fixed: 25DEC2026
  * Purpose: 등산 풍경이 끊기지 않게 반복하고, 계단은 장면이 바뀔 때만 내려오게 함
  * Expected Effect: Feet stay on the ground and on the steps while the animal moves
@@ -191,7 +228,13 @@ pub fn guide(workout: Workout, frame: usize) -> Vec<u32> {
 fn motion(workout: Workout, run: bool, step: usize) -> (usize, usize) {
     /// 한 번 들었다 내리는 동안의 높이
     const REP: [usize; 16] = [0, 0, 0, 1, 2, 3, 3, 3, 3, 3, 2, 1, 0, 0, 0, 0];
+    /// 멈추지 않고 이어 하는 동안
+    const BEAT: [usize; 8] = [0, 0, 1, 2, 3, 3, 2, 1];
+    /// 노를 한 번 당기고 돌아오는 동안. 당길 때가 더 빠르다.
+    const STROKE: [usize; 12] = [0, 0, 1, 2, 3, 3, 3, 2, 2, 1, 1, 0];
     let slow = |n: usize| if run { step } else { step / n };
+    // 장면마다 기구의 자리가 정해져 있다
+    let same = |i: usize| (i, i);
     match workout {
         Workout::Treadmill if run => (step % 4, step * 3 % 12),
         Workout::Treadmill => (WALK + step / 3 % 2, step % 12),
@@ -203,7 +246,13 @@ fn motion(workout: Workout, run: bool, step: usize) -> (usize, usize) {
             let scene = step / if run { 2 } else { 6 };
             (scene % 4, scene % 2 * 6)
         }
-        Workout::PullUp | Workout::Deadlift => (REP[slow(2) % 16], REP[slow(2) % 16]),
+        Workout::PullUp | Workout::Deadlift | Workout::Squat | Workout::BenchPress => same(REP[slow(2) % 16]),
+        Workout::PushUp | Workout::Dumbbell => same(BEAT[slow(2) % 8]),
+        Workout::Rowing => same(STROKE[slow(2) % 12]),
+        Workout::JumpRope => same(slow(3) % 4),
+        Workout::HulaHoop => same(slow(3) % 4),
+        // 두 칸마다 장면이 바뀌고 샌드백은 칸마다 흔들린다
+        Workout::Boxing => (slow(2) / 2 % 4, slow(2) % 8),
     }
 }
 
@@ -521,6 +570,29 @@ mod tests {
         assert!(Sheet::from_png(DOG).is_ok());
         assert!(Sheet::from_png(b"not a png").is_err());
         assert!(Sheet::from_png(&std::fs::read("art/characters/dog/turnaround.png").unwrap()).is_err());
+    }
+
+    /// 새 운동이 생기기 전에 그린 그림도 있는 줄까지는 그대로 쓴다.
+    #[test]
+    fn older_workout_art_still_works() {
+        let all = include_bytes!("../art/characters/dog/workouts.png");
+        let mut decoder = png::Decoder::new(&all[..]);
+        decoder.set_transformations(png::Transformations::EXPAND);
+        let mut reader = decoder.read_info().unwrap();
+        let mut image = vec![0; reader.output_buffer_size()];
+        reader.next_frame(&mut image).unwrap();
+        let mut old = vec![];
+        let mut e = png::Encoder::new(&mut old, 512, 5 * 128);
+        e.set_color(png::ColorType::Rgba);
+        e.write_header().unwrap().write_image_data(&image[..512 * 5 * 128 * 4]).unwrap();
+        assert_eq!((rows(all), rows(&old), rows(b"not a png")), (Workout::ALL.len() - 1, 5, 0));
+        for row in 0..rows(all) {
+            let (new, old) = (Sheet::with_workout(DOG, all, row), Sheet::with_workout(DOG, &old, row));
+            assert_eq!((new.is_ok(), old.is_ok()), (true, row < 5));
+            if let (Ok(new), Ok(old)) = (new, old) {
+                assert!(new.pixels == old.pixels && new.palette == old.palette);
+            }
+        }
     }
 
     /// 줄여도 테두리에 그림에 없는 색(투명한 곳의 검정)이 섞이지 않아야 한다.
