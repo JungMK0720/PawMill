@@ -260,6 +260,7 @@ fn deadlift(c: &mut Canvas, p: &Paint, y: i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::friends::FRIENDS;
     use crate::render::{draw, guide, Scene, Sheet, H};
     use crate::tracker::Mood;
 
@@ -276,6 +277,26 @@ mod tests {
                     let [a, r, g, b] = color.to_be_bytes();
                     assert_eq!(image[at..at + 4], [r, g, b, a], "{} {frame}", workout.id());
                 }
+            }
+        }
+    }
+
+    /// 매달린 몸은 봉 뒤에 있다. 봉 앞에 보이는 것은 봉을 쥔 손뿐이다.
+    #[test]
+    fn the_pull_up_bar_passes_in_front_of_the_body() {
+        let p = Paint::default();
+        for f in FRIENDS.iter().filter(|f| f.can(Workout::PullUp)) {
+            let sheet = f.sheet(Workout::PullUp).unwrap();
+            for step in 0..16 {
+                let mut out = vec![0; W * H];
+                let scene = Scene::new(Workout::PullUp, Mood::Run, step, "3:42".into(), false);
+                draw(&sheet, &scene, &p, (W, H), &mut out);
+                let between_hands = &out[(BAR as usize - 1) * W..][52..104];
+                assert!(
+                    between_hands.iter().all(|&c| c == p.light),
+                    "{}: 몸이 철봉을 가림 / the body covers the bar",
+                    f.id
+                );
             }
         }
     }
