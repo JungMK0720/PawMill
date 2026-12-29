@@ -15,30 +15,53 @@ use pawmill::{
     workout::Workout,
 };
 
-const CAST: [(&str, Workout, &str); 6] = [
+/// 모든 동물이 저마다 다른 운동을 한다. 한 줄에 `COLUMNS`마리씩 놓는다.
+const CAST: [(&str, Workout, &str); 14] = [
     ("dog", Workout::Treadmill, "3:42"),
     ("rabbit", Workout::Hike, "0:58"),
     ("pig", Workout::Bike, "6:05"),
     ("chicken", Workout::Stairs, "1:27"),
     ("monkey", Workout::PullUp, "4:10"),
     ("tiger", Workout::Deadlift, "2:36"),
+    ("maltese", Workout::HulaHoop, "5:20"),
+    ("poodle", Workout::JumpRope, "0:35"),
+    ("sheep", Workout::PushUp, "2:18"),
+    ("horse", Workout::Rowing, "4:46"),
+    ("cow", Workout::BenchPress, "7:30"),
+    ("rat", Workout::Dumbbell, "1:09"),
+    ("snake", Workout::Squat, "3:15"),
+    ("dragon", Workout::Boxing, "8:02"),
 ];
+const COLUMNS: usize = 7;
+/// 모든 운동이 처음 장면으로 돌아오는 길이
 const FRAMES: usize = 48;
 /// 장면 위에서 잘라 낼 빈 자리와 둘레 여백. 턱걸이는 머리가 꼭대기 가까이 올라간다.
 const TOP: usize = 4;
 const EDGE: usize = 12;
-const SIZE: (usize, usize) = (CAST.len() * W + 2 * EDGE, H - TOP + EDGE);
+const SIZE: (usize, usize) = (COLUMNS * W + 2 * EDGE, CAST.len() / COLUMNS * (H - TOP + EDGE));
 const BACK: u32 = 0xFFFF_FBF0;
+/// 색마다 이만큼까지 다른 두 색은 하나로 합친다. 팔레트에는 256색까지만 들어간다.
+const ALIKE: u8 = 4;
 
+fn alike(a: u32, b: u32) -> bool {
+    a.to_be_bytes().into_iter().zip(b.to_be_bytes()).all(|(a, b)| a.abs_diff(b) <= ALIKE)
+}
+
+/*
+ * Fixed: 30DEC2026
+ * Purpose: 여섯 마리만 보이던 그림을 두 줄로 넓혀 모든 동물과 운동을 하나씩 보여줌
+ * Expected Effect: The README shows every friend and every workout at a glance
+ */
 fn frame(sheets: &[pawmill::render::Sheet], step: usize) -> Vec<u32> {
     let mut all = vec![BACK; SIZE.0 * SIZE.1];
     for (i, ((_, workout, time), sheet)) in CAST.into_iter().zip(sheets).enumerate() {
         let mut out = vec![0; W * H];
         let scene = Scene::new(workout, Mood::Run, step, time.into(), false);
         draw(sheet, &scene, &Paint::default(), (W, H), &mut out);
+        let (left, top) = (EDGE + i % COLUMNS * W, i / COLUMNS * (H - TOP + EDGE));
         for (y, row) in out.chunks(W).skip(TOP).enumerate() {
             for (x, &color) in row.iter().enumerate().filter(|p| *p.1 != 0) {
-                all[y * SIZE.0 + EDGE + i * W + x] = color;
+                all[(top + y) * SIZE.0 + left + x] = color;
             }
         }
     }
@@ -60,7 +83,7 @@ fn main() {
                 if color == old {
                     return 0;
                 }
-                let at = palette.iter().position(|&p| p == color).unwrap_or_else(|| {
+                let at = palette.iter().position(|&p| alike(p, color)).unwrap_or_else(|| {
                     palette.push(color);
                     palette.len() - 1
                 });

@@ -12,7 +12,7 @@
 <p align="center"><a href="README.md">한국어</a> · English · <a href="README.ja.md">日本語</a> · <a href="README.zh.md">中文</a></p>
 
 <p align="center">
-  <img src="docs/cast.en.png" width="760" alt="Six pixel-art animals doing different workouts. From left to right: a dog on a treadmill, a rabbit hiking, a pig cycling, a chicken on a stair climber, a monkey doing pull-ups, and a tiger doing deadlifts">
+  <img src="docs/cast.en.png" width="840" alt="Fourteen pixel-art animals in two rows of seven, each doing a different workout. Top row, left to right: a dog on a treadmill, a rabbit hiking, a pig cycling, a chicken on a stair climber, a monkey doing pull-ups, a tiger doing deadlifts, and a Maltese spinning a hula hoop. Bottom row, left to right: a poodle jumping rope, a sheep doing push-ups, a horse on a rowing machine, a cow doing a bench press, a rat doing dumbbell curls, a snake doing squats, and a dragon hitting a punching bag">
 </p>
 
 Track your workday automatically with no start or stop button. As your hours add up, new pixel-art animals, workouts, and skins unlock in your collection.
