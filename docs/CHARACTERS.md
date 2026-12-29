@@ -49,8 +49,10 @@
 | 1 | 등산 | 오른쪽 | 비탈을 두 발로 오르는 걸음 4장 |
 | 2 | 자전거 | 오른쪽 | 안장에 앉아 핸들을 잡고, 발이 칸마다 페달을 따라감 |
 | 3 | 천국의 계단 | 오른쪽 | 계단을 번갈아 딛고 올라서는 4장 |
-| 4 | 턱걸이 | 정면 | 1 팔을 펴고 매달림 → 4 턱이 봉 위로 |
+| 4 | 턱걸이 | 정면 | 1 팔을 펴고 매달림 → 4 턱이 봉 위로 (네 칸 모두 몸은 봉 뒤, 손만 봉 앞) |
 | 5 | 데드리프트 | 정면 | 1 몸을 굽혀 바닥의 바벨을 잡음 → 4 똑바로 섬 |
+
+정면에서 본 턱걸이는 몸이 철봉 뒤에 놓이고 봉이 얼굴이나 목 앞을 가로지르므로, 네 칸 모두 두 손 사이에서 봉이 지나는 자리를 비워 두고 봉을 쥔 두 손만 봉 위에 그리세요. 봉의 위치는 밑그림 파일에서 확인할 수 있으며, 몸이 봉을 가리면 테스트(`cargo test`)가 실패합니다.
 
 ## 미리 보기
 
@@ -150,8 +152,10 @@ The dog image above is an example, and the empty spots on the body are where the
 | 1 | Hiking | Right | Four steps walking up a slope on two feet |
 | 2 | Cycling | Right | Seated on the saddle holding the handlebars, feet following the pedals in each frame |
 | 3 | Stair climber | Right | Four frames stepping up alternating stairs |
-| 4 | Pull-ups | Front | 1 hanging with arms straight → 4 chin above the bar |
+| 4 | Pull-ups | Front | 1 hanging with arms straight → 4 chin above the bar (all 4 frames: body behind the bar, only hands in front) |
 | 5 | Deadlifts | Front | 1 bending down to grip the barbell on the floor → 4 standing straight |
+
+In the front-view pull-up, the body sits behind the bar as it runs horizontally across the face or neck, so in all four frames leave empty space where the bar passes between the hands, and draw only the gripping hands in front of the bar. You can check where the bar sits in the guide image, and `cargo test` fails if the body covers the bar.
 
 ## Previewing your art
 
