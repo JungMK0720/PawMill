@@ -180,13 +180,17 @@ fn tab_area(i: usize) -> Area {
 /// 운동 카드에 보이는 높이. 말풍선 자리와 시간판은 잘라 낸다.
 const CROP: (usize, usize) = (30, 168);
 
-/// 운동 카드에 보여줄 순간
+/// 운동 카드에 보여줄 순간. 무엇을 하는지 가장 잘 드러나는 장면이다.
 fn pose(workout: Workout) -> usize {
     match workout {
         // 더 올라가면 머리가 `CROP` 위로 나간다
         Workout::PullUp => 3,
-        // 다 들었을 때가 알아보기 쉽다
-        Workout::Deadlift => 6,
+        // 다 들었거나 다 앉았을 때
+        Workout::Deadlift | Workout::Squat | Workout::BenchPress => 6,
+        // 다 당겼을 때
+        Workout::Dumbbell | Workout::Rowing => 4,
+        // 주먹이 닿았을 때
+        Workout::Boxing => 2,
         _ => 0,
     }
 }

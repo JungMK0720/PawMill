@@ -112,7 +112,7 @@ mod tests {
                 .map(|p| p.name())
                 .collect();
         assert_eq!(names.len(), Prize::all().filter(|p| p.seconds() > 0).count());
-        assert_eq!(names[..4], ["등산", "토끼", "자전거", "돼지"]);
+        assert_eq!(names[..4], ["등산", "토끼", "줄넘기", "자전거"]);
         assert!(Prize::first(0, 5 * 3600 - 1).is_none());
         assert!(Prize::first(0, 5 * 3600).is_some());
     }

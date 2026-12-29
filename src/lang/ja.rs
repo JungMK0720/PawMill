@@ -59,6 +59,14 @@ pub const TEXT: super::Table = &[
     ("Stair climber", "階段マシン"),
     ("Pull-ups", "懸垂"),
     ("Deadlifts", "デッドリフト"),
+    ("Jump rope", "縄跳び"),
+    ("Hula hoop", "フラフープ"),
+    ("Dumbbell curls", "ダンベルカール"),
+    ("Squats", "スクワット"),
+    ("Push-ups", "腕立て伏せ"),
+    ("Punching bag", "サンドバッグ打ち"),
+    ("Rowing machine", "ローイングマシン"),
+    ("Bench press", "ベンチプレス"),
 
     // 도감
     ("PawMill Collection", "PawMill 図鑑"),
