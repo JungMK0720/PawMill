@@ -193,23 +193,19 @@ fn pine(c: &mut Canvas, p: &Paint, x: i32, y: i32) {
 
 fn bike(c: &mut Canvas, p: &Paint, phase: i32) {
     belt(c, p, phase * 5);
-    let turn = |(x, y): Point, r: f32, degrees: i32| {
-        let (sin, cos) = (degrees as f32).to_radians().sin_cos();
-        (x + (r * cos).round() as i32, y + (r * sin).round() as i32)
-    };
     for hub in WHEELS {
         c.ring(hub, 18, 0, LINE);
         c.ring(hub, 17, 0, p.belt);
         c.ring(hub, 13, 0, LINE);
         c.ring(hub, 12, 0, 0);
         for i in 0..6 {
-            c.line(hub, turn(hub, 12.0, i * 60 + phase * 25), 1, p.light);
+            c.line(hub, around(hub, (12, 12), i * 60 + phase * 25), 1, p.light);
         }
         c.ring(hub, 3, 0, LINE);
         c.ring(hub, 2, 0, p.light);
     }
     let pedal = |c: &mut Canvas, side: i32| {
-        let (x, y) = turn(CRANK, 9.0, phase * 90 + side);
+        let (x, y) = around(CRANK, (9, 9), phase * 90 + side);
         tubes(c, &[(CRANK, (x, y))], 1, p.metal);
         c.frame(x - 4, y - 1, x + 5, y + 3, LINE, p.belt);
     };
@@ -285,10 +281,27 @@ fn barbell(c: &mut Canvas, p: &Paint, y: i32) {
     }
 }
 
-/// 타원 둘레의 점. 각도는 도 단위이고 0은 오른쪽, 90은 아래(세로 반지름이 음수면 위)다.
+/// 0도부터 90도까지 5도마다의 사인에 100000을 곱한 값.
+/// 소수로 계산하면 딱 절반인 자리의 반올림이 PC마다 달라 기구와 동물 그림이 어긋난다.
+const SINE: [i32; 19] = [
+    0, 8716, 17365, 25882, 34202, 42262, 50000, 57358, 64279, 70711, 76604, 81915, 86603, 90631, 93969,
+    96593, 98481, 99619, 100000,
+];
+
+fn sine(degrees: i32) -> i32 {
+    let (half, d) = (degrees.div_euclid(180), degrees.rem_euclid(180) / 5);
+    let value = SINE[d.min(36 - d) as usize];
+    if half % 2 == 0 {
+        value
+    } else {
+        -value
+    }
+}
+
+/// 타원 둘레의 점. 각도는 5도 단위이고 0은 오른쪽, 90은 아래(세로 반지름이 음수면 위)다.
 fn around((x, y): Point, (rx, ry): Point, degrees: i32) -> Point {
-    let (sin, cos) = (degrees as f32).to_radians().sin_cos();
-    (x + (rx as f32 * cos).round() as i32, y + (ry as f32 * sin).round() as i32)
+    let round = |n: i32| (n + 50_000 * n.signum()) / 100_000;
+    (x + round(rx * sine(degrees + 90)), y + round(ry * sine(degrees)))
 }
 
 /// 타원의 0도부터 `end`도까지를 두께가 `t`인 줄로 잇고 테두리를 두른다. 색은 각도마다 고른다.
