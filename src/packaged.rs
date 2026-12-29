@@ -206,6 +206,11 @@ impl WinRt {
     }
 }
 
+/*
+ * Fixed: 30DEC2026
+ * Purpose: PC의 메모리가 모자라 스레드를 만들지 못하면 앱을 끝내지 않고 실패로 돌려줌
+ * Expected Effect: Running out of memory while reading the startup task no longer closes the app
+ */
 /// 시작 작업을 찾아 `act`에 넘긴다. 화면 스레드의 COM 설정과 섞이지 않게 잠깐 쓰는 스레드에서 한다.
 fn on_thread(act: impl FnOnce(Raw) -> Option<i32> + Send + 'static) -> Option<i32> {
     const MULTITHREADED: i32 = 1;
@@ -218,7 +223,7 @@ fn on_thread(act: impl FnOnce(Raw) -> Option<i32> + Send + 'static) -> Option<i3
         (rt.end)();
         result
     };
-    thread::spawn(work).join().ok().flatten()
+    thread::Builder::new().spawn(work).ok()?.join().ok().flatten()
 }
 
 unsafe fn with_task(rt: WinRt, act: impl FnOnce(Raw) -> Option<i32>) -> Option<i32> {
