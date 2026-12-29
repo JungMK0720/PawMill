@@ -25,6 +25,21 @@ const STEP: Point = (24, 12);
 /// 바벨을 드는 높이. 바닥에서 시작해 다 서면 팔을 편 채 허벅지 앞에 있다.
 const LIFT: [i32; 4] = [143, 137, 131, 126];
 
+/// 어깨에 멘 바벨의 높이. 선 자세에서 시작해 깊이 앉는다.
+const SQUAT: [i32; 4] = [106, 111, 117, 122];
+
+/// 누워서 미는 바벨의 높이. 가슴 위에서 시작해 팔을 다 편다.
+const PRESS: [i32; 4] = [100, 92, 85, 79];
+
+/// 덤벨을 쥔 손. 가운데에서 떨어진 거리와 높이다. 팔을 내린 데서 어깨 앞까지 든다.
+const CURL: [Point; 4] = [(35, 134), (38, 125), (37, 115), (31, 108)];
+
+/// 로잉머신의 안장과 손잡이. 앞으로 당겨 앉은 데서 다리를 펴고 배까지 당긴다.
+const PULL: [Point; 4] = [(84, 106), (78, 96), (72, 86), (70, 76)];
+
+/// 샌드백이 흔들리는 정도. 주먹이 닿는 순간(2, 6)에는 제자리에 있다.
+const SWAY: [i32; 8] = [6, 3, 0, 4, 6, 3, 0, 4];
+
 /// 철봉의 높이
 const BAR: i32 = 62;
 
@@ -42,7 +57,12 @@ pub fn place(workout: Workout, frame: usize) -> Point {
         Workout::Stairs => (8, 24),
         // 올라갈수록 위쪽을 담는다
         Workout::PullUp => (12, [40, 27, 14, 1][frame % 4]),
-        Workout::Deadlift => (12, 34),
+        Workout::Deadlift | Workout::HulaHoop | Workout::Dumbbell | Workout::Squat => (12, 34),
+        // 줄이 발밑을 지날 때 떠 있다
+        Workout::JumpRope => (12, [34, 25, 29, 34][frame % 4]),
+        Workout::PushUp => (4, 31),
+        Workout::Boxing | Workout::Rowing => (4, 34),
+        Workout::BenchPress => (8, 34),
     }
 }
 
@@ -55,7 +75,15 @@ pub(crate) fn draw(c: &mut Canvas, p: &Paint, workout: Workout, phase: usize, re
         Workout::Bike => bike(c, p, phase),
         Workout::Stairs => stairs(c, p, phase),
         Workout::PullUp => pull_up(c, p),
-        Workout::Deadlift => deadlift(c, p, LIFT[phase as usize % 4]),
+        Workout::Deadlift => barbell(c, p, LIFT[phase as usize % 4]),
+        Workout::JumpRope => jump_rope(c, p, phase, rest),
+        Workout::HulaHoop => hula_hoop(c, p, phase, rest),
+        Workout::Dumbbell => dumbbells(c, p, if rest { (52, FLOOR - 7) } else { CURL[phase as usize % 4] }),
+        Workout::Squat => barbell(c, p, if rest { LIFT[0] } else { SQUAT[phase as usize % 4] }),
+        Workout::PushUp => push_up(c, p),
+        Workout::Boxing => punching_bag(c, p, if rest { 0 } else { SWAY[phase as usize % 8] }),
+        Workout::Rowing => rowing(c, p, phase),
+        Workout::BenchPress => bench_press(c, p, (!rest).then(|| PRESS[phase as usize % 4])),
     }
 }
 
@@ -165,23 +193,19 @@ fn pine(c: &mut Canvas, p: &Paint, x: i32, y: i32) {
 
 fn bike(c: &mut Canvas, p: &Paint, phase: i32) {
     belt(c, p, phase * 5);
-    let turn = |(x, y): Point, r: f32, degrees: i32| {
-        let (sin, cos) = (degrees as f32).to_radians().sin_cos();
-        (x + (r * cos).round() as i32, y + (r * sin).round() as i32)
-    };
     for hub in WHEELS {
         c.ring(hub, 18, 0, LINE);
         c.ring(hub, 17, 0, p.belt);
         c.ring(hub, 13, 0, LINE);
         c.ring(hub, 12, 0, 0);
         for i in 0..6 {
-            c.line(hub, turn(hub, 12.0, i * 60 + phase * 25), 1, p.light);
+            c.line(hub, around(hub, (12, 12), i * 60 + phase * 25), 1, p.light);
         }
         c.ring(hub, 3, 0, LINE);
         c.ring(hub, 2, 0, p.light);
     }
     let pedal = |c: &mut Canvas, side: i32| {
-        let (x, y) = turn(CRANK, 9.0, phase * 90 + side);
+        let (x, y) = around(CRANK, (9, 9), phase * 90 + side);
         tubes(c, &[(CRANK, (x, y))], 1, p.metal);
         c.frame(x - 4, y - 1, x + 5, y + 3, LINE, p.belt);
     };
@@ -246,7 +270,7 @@ fn pull_up(c: &mut Canvas, p: &Paint) {
     c.rect(11, BAR - 1, 141, BAR, p.light);
 }
 
-fn deadlift(c: &mut Canvas, p: &Paint, y: i32) {
+fn barbell(c: &mut Canvas, p: &Paint, y: i32) {
     mat(c, p);
     c.frame(4, y - 2, 148, y + 3, LINE, p.metal);
     c.rect(5, y - 1, 147, y, p.light);
@@ -254,6 +278,146 @@ fn deadlift(c: &mut Canvas, p: &Paint, y: i32) {
         for x in [x, 152 - x - w] {
             c.frame(x, y - r, x + w, y + r + 1, LINE, color);
         }
+    }
+}
+
+/// 0도부터 90도까지 5도마다의 사인에 100000을 곱한 값.
+/// 소수로 계산하면 딱 절반인 자리의 반올림이 PC마다 달라 기구와 동물 그림이 어긋난다.
+const SINE: [i32; 19] = [
+    0, 8716, 17365, 25882, 34202, 42262, 50000, 57358, 64279, 70711, 76604, 81915, 86603, 90631, 93969,
+    96593, 98481, 99619, 100000,
+];
+
+fn sine(degrees: i32) -> i32 {
+    let (half, d) = (degrees.div_euclid(180), degrees.rem_euclid(180) / 5);
+    let value = SINE[d.min(36 - d) as usize];
+    if half % 2 == 0 {
+        value
+    } else {
+        -value
+    }
+}
+
+/// 타원 둘레의 점. 각도는 5도 단위이고 0은 오른쪽, 90은 아래(세로 반지름이 음수면 위)다.
+fn around((x, y): Point, (rx, ry): Point, degrees: i32) -> Point {
+    let round = |n: i32| (n + 50_000 * n.signum()) / 100_000;
+    (x + round(rx * sine(degrees + 90)), y + round(ry * sine(degrees)))
+}
+
+/// 타원의 0도부터 `end`도까지를 두께가 `t`인 줄로 잇고 테두리를 두른다. 색은 각도마다 고른다.
+fn arc(c: &mut Canvas, at: Point, size: Point, end: i32, t: i32, color: impl Fn(i32) -> u32) {
+    for (t, line) in [(t + 2, true), (t, false)] {
+        for d in (0..end).step_by(5) {
+            let (a, b) = (around(at, size, d), around(at, size, d + 5));
+            c.line(a, b, t, if line { LINE } else { color(d) });
+        }
+    }
+}
+
+/// 줄은 머리 위로 넘어와 몸 앞을 지나 발밑으로 빠지고 등 뒤로 올라간다.
+fn jump_rope(c: &mut Canvas, p: &Paint, phase: i32, rest: bool) {
+    mat(c, p);
+    // 손의 높이와, 줄이 손에서 얼마나 아래에 있는지. 차례로 몸 앞, 발밑, 등 뒤, 머리 위다.
+    let y = place(Workout::JumpRope, phase as usize).1 + 92;
+    let sag = [22, FLOOR - 3 - y, -16, 20 - y][phase as usize % 4];
+    // 쉴 때는 바닥에 내려놓는다
+    let (at, size, end) = if rest { ((112, FLOOR - 3), (30, 3), 360) } else { ((76, y), (46, sag), 180) };
+    arc(c, at, size, end, 1, |_| p.point);
+    if !rest {
+        tubes(c, &[((30, y), (38, y))], 2, p.dark);
+        tubes(c, &[((114, y), (122, y))], 2, p.dark);
+    }
+}
+
+/// 훌라후프는 허리에 한쪽이 닿은 채 돈다. 몸 앞을 지나는 쪽은 동물 그림이 비워 둔다.
+fn hula_hoop(c: &mut Canvas, p: &Paint, phase: i32, rest: bool) {
+    mat(c, p);
+    // 차례로 허리의 왼쪽, 앞, 오른쪽, 뒤가 닿는다
+    let (at, size) = if rest {
+        ((96, FLOOR - 4), (44, 4))
+    } else {
+        ([(89, 126), (76, 122), (63, 126), (76, 130)][phase as usize % 4], (42, 9))
+    };
+    // 줄무늬가 돌아야 도는 것이 보인다
+    arc(c, at, size, 360, 3, |d| if ((d + phase * 45) / 30) % 2 == 0 { p.point } else { p.light });
+}
+
+fn dumbbells(c: &mut Canvas, p: &Paint, (away, y): Point) {
+    mat(c, p);
+    for x in [76 - away, 76 + away] {
+        c.frame(x - 7, y - 2, x + 7, y + 3, LINE, p.metal);
+        for x in [x - 11, x + 5] {
+            c.frame(x, y - 6, x + 6, y + 7, LINE, p.point);
+        }
+    }
+}
+
+fn push_up(c: &mut Canvas, p: &Paint) {
+    mat(c, p);
+    c.frame(5, FLOOR - 3, 147, FLOOR + 1, LINE, p.point);
+}
+
+fn punching_bag(c: &mut Canvas, p: &Paint, sway: i32) {
+    mat(c, p);
+    // 받침대
+    c.frame(106, FLOOR - 4, 150, FLOOR + 1, LINE, p.dark);
+    tubes(c, &[((143, 46), (143, FLOOR - 5)), ((117, 46), (143, 46))], 4, p.metal);
+    c.rect(142, 48, 143, FLOOR - 4, p.light);
+    // 위쪽 고리에 매달려 아래로 갈수록 크게 흔들린다
+    let at = |y: i32| 119 + (y - 48) * sway / 70;
+    tubes(c, &[((119, 50), (at(62), 62))], 1, p.light);
+    let (top, bottom) = (64, 124);
+    for y in top..bottom {
+        let x = at(y);
+        let half = 12 - [3, 1, 1].get((y - top).min(bottom - 1 - y) as usize).unwrap_or(&0);
+        c.rect(x - half, y, x + half + 1, y + 1, LINE);
+        if y > top && y < bottom - 1 {
+            let color = if y < top + 9 || y > bottom - 10 { p.dark } else { p.point };
+            c.rect(x - half + 1, y, x + half, y + 1, color);
+        }
+    }
+}
+
+fn rowing(c: &mut Canvas, p: &Paint, phase: i32) {
+    mat(c, p);
+    let (seat, handle) = PULL[phase as usize % 4];
+    // 레일과 다리
+    c.frame(14, 149, 22, FLOOR + 1, LINE, p.dark);
+    c.frame(112, 153, 146, FLOOR + 1, LINE, p.dark);
+    c.frame(8, 145, 120, 150, LINE, p.metal);
+    c.rect(9, 146, 119, 147, p.light);
+    // 바퀴통
+    let hub = (126, 136);
+    for (r, color) in [(20, LINE), (19, p.belt), (15, LINE), (14, p.dark)] {
+        c.ring(hub, r, 0, color);
+    }
+    for d in (0..360).step_by(60) {
+        c.line(hub, around(hub, (12, 12), d + phase * 20), 2, p.metal);
+    }
+    c.ring(hub, 4, 0, LINE);
+    c.ring(hub, 3, 0, p.point);
+    // 발판, 안장, 줄과 손잡이
+    tubes(c, &[((101, 151), (107, 134))], 3, p.belt);
+    c.frame(seat - 10, 139, seat + 10, 145, LINE, p.belt);
+    c.rect(seat - 9, 140, seat + 9, 141, p.shine);
+    tubes(c, &[((112, 122), (handle, 120))], 1, p.light);
+    c.frame(handle - 2, 114, handle + 3, 127, LINE, p.point);
+}
+
+/// `bar`는 바벨의 높이다. 없으면 받침대에 걸려 있다.
+fn bench_press(c: &mut Canvas, p: &Paint, bar: Option<i32>) {
+    mat(c, p);
+    // 머리맡의 받침대
+    c.frame(18, FLOOR - 4, 46, FLOOR + 1, LINE, p.dark);
+    tubes(c, &[((31, 74), (31, FLOOR - 5)), ((31, 90), (40, 90)), ((40, 90), (40, 86))], 3, p.metal);
+    // 벤치
+    tubes(c, &[((46, 134), (46, FLOOR - 2)), ((104, 134), (104, FLOOR - 2))], 3, p.metal);
+    c.frame(30, 128, 114, 135, LINE, p.belt);
+    c.rect(31, 129, 113, 130, p.shine);
+    // 옆에서 본 바벨은 원판만 보인다
+    let at = bar.map_or((40, 78), |y| (88, y));
+    for (r, color) in [(13, LINE), (12, p.point), (6, LINE), (5, p.dark), (2, p.light)] {
+        c.ring(at, r, 0, color);
     }
 }
 
@@ -270,7 +434,8 @@ mod tests {
         let mut reader = png::Decoder::new(&include_bytes!("../art/workouts.png")[..]).read_info().unwrap();
         let mut image = vec![0; reader.output_buffer_size()];
         reader.next_frame(&mut image).unwrap();
-        for (row, &workout) in Workout::ALL[1..].iter().enumerate() {
+        for workout in Workout::ALL {
+            let Some(row) = workout.row() else { continue };
             for frame in 0..4 {
                 for (i, color) in guide(workout, frame).into_iter().enumerate() {
                     let at = ((row * 128 + i / 128) * 512 + frame * 128 + i % 128) * 4;
@@ -281,21 +446,41 @@ mod tests {
         }
     }
 
-    /// 매달린 몸은 봉 뒤에 있다. 봉 앞에 보이는 것은 봉을 쥔 손뿐이다.
+    /*
+     * Fixed: 30DEC2026
+     * Purpose: 철봉만 보던 것을 줄, 훌라후프, 원판까지 몸 앞을 지나는 기구 모두로 넓힘
+     * Expected Effect: Art that covers equipment which should be in front of the body fails the tests
+     */
+    /// 철봉, 줄, 훌라후프, 원판은 몸 앞을 지난다. 동물 그림이 그 자리를 비워 두어야 보인다.
     #[test]
-    fn the_pull_up_bar_passes_in_front_of_the_body() {
-        let p = Paint::default();
-        for f in FRIENDS.iter().filter(|f| f.can(Workout::PullUp)) {
-            let sheet = f.sheet(Workout::PullUp).unwrap();
-            for step in 0..16 {
+    fn equipment_passes_in_front_of_the_body() {
+        // 몸과 겹치는 곳: 운동, 장면, 칸 안의 높이와 가로 범위
+        let mut spots = vec![(Workout::JumpRope, 0, 114, 54..75)];
+        for i in 0..4 {
+            spots.push((Workout::PullUp, i, BAR - 1 - place(Workout::PullUp, i).1, 40..92));
+            spots.push((
+                Workout::HulaHoop,
+                i,
+                [101, 97, 101, 105][i],
+                [65..90, 52..77, 39..64, 52..77][i].clone(),
+            ));
+            spots.push((Workout::BenchPress, i, PRESS[i] - 34, 68..93));
+        }
+        for (workout, i, y, x) in spots {
+            let gear = guide(workout, i);
+            let (left, top) = place(workout, i);
+            let new = |step| Scene::new(workout, Mood::Run, step, "3:42".into(), false);
+            let scene = (0..).map(new).find(|s| s.frame == i).unwrap();
+            for f in FRIENDS.iter().filter(|f| f.can(workout)) {
                 let mut out = vec![0; W * H];
-                let scene = Scene::new(Workout::PullUp, Mood::Run, step, "3:42".into(), false);
-                draw(&sheet, &scene, &p, (W, H), &mut out);
-                let between_hands = &out[(BAR as usize - 1) * W..][52..104];
+                draw(&f.sheet(workout).unwrap(), &scene, &Paint::default(), (W, H), &mut out);
+                let seen = |x: i32| out[(y + top) as usize * W + (x + left) as usize];
                 assert!(
-                    between_hands.iter().all(|&c| c == p.light),
-                    "{}: 몸이 철봉을 가림 / the body covers the bar",
-                    f.id
+                    x.clone().all(|x| gear[(y * 128 + x) as usize] != 0 && seen(x) == gear[(y * 128 + x) as usize]),
+                    "{} {} {}: 몸이 기구를 가림 / the body covers the equipment",
+                    f.id,
+                    workout.id(),
+                    i + 1
                 );
             }
         }

@@ -4,7 +4,12 @@
  * Purpose: 도감에 있는 동물과 해금 시간
  */
 
-use crate::{lang, render::Sheet, tr, workout::Workout};
+use crate::{
+    lang,
+    render::{self, Sheet},
+    tr,
+    workout::Workout,
+};
 
 /// 도감에서 동물을 나눠 보여주는 분류
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,9 +101,14 @@ impl Friend {
         lang::pick(self.names.0, self.names.1)
     }
 
+    /*
+     * Fixed: 30DEC2026
+     * Purpose: 운동 그림이 있는지뿐 아니라 그 운동의 줄까지 있는지 봄
+     * Expected Effect: A friend with older art keeps its workouts, and only the missing ones say there is no art yet
+     */
     /// 이 운동을 하는 그림이 있는지
     pub fn can(&self, workout: Workout) -> bool {
-        workout == Workout::Treadmill || self.workouts.is_some()
+        workout.row().is_none_or(|row| self.workouts.is_some_and(|png| row < render::rows(png)))
     }
 
     /// 아직 넣지 않은 운동 그림을 이 동물의 쉬는 모습과 함께 읽어 본다.
@@ -114,7 +124,7 @@ impl Friend {
     /// 그 운동에 필요한 그림을 푼다. 운동하는 그림이 없으면 러닝머신 그림이다. 필요한 동안만 들고 있는다.
     pub fn sheet(&self, workout: Workout) -> Result<Sheet, String> {
         match (self.workouts, workout.row()) {
-            (Some(png), Some(row)) => Sheet::with_workout(self.png, png, row),
+            (Some(png), Some(row)) if self.can(workout) => Sheet::with_workout(self.png, png, row),
             _ => Sheet::from_png(self.png),
         }
     }

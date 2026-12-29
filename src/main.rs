@@ -333,8 +333,10 @@ impl App {
         self.mood = [Mood::Run, Mood::Walk, Mood::Sit, Mood::Sleep][turn % 4];
         // 운동 그림이면 운동도 차례로 바꾼다
         if self.workout != Workout::Treadmill {
-            let workout = Workout::ALL[1 + turn / 4 % 5];
-            if workout != self.workout {
+            let drawn = |w: &Workout| w.row().is_some_and(|row| row < render::rows(png));
+            let count = Workout::ALL.iter().filter(|w| drawn(w)).count().max(1);
+            let workout = Workout::ALL.into_iter().filter(drawn).nth(turn / 4 % count);
+            if let Some(workout) = workout.filter(|&w| w != self.workout) {
                 if let Ok(sheet) = FRIENDS[0].try_on(png, workout) {
                     (self.sheet, self.workout) = (sheet, workout);
                 }

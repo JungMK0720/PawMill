@@ -6,6 +6,12 @@
 
 use crate::tr;
 
+/*
+ * Fixed: 30DEC2026
+ * Purpose: 새 운동 여덟 가지를 더하고, 그림의 줄 순서와 열리는 순서를 나눔
+ * Expected Effect: New workouts can unlock between the old ones without moving a single row of existing art
+ */
+/// 적는 순서가 곧 `workouts.png`의 줄 순서다. 새 운동은 맨 뒤에 더한다. 열리는 순서는 `ALL`이 정한다.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Workout {
     #[default]
@@ -15,17 +21,33 @@ pub enum Workout {
     Stairs,
     PullUp,
     Deadlift,
+    JumpRope,
+    HulaHoop,
+    Dumbbell,
+    Squat,
+    PushUp,
+    Boxing,
+    Rowing,
+    BenchPress,
 }
 
 impl Workout {
     /// 열리는 순서
-    pub const ALL: [Workout; 6] = [
+    pub const ALL: [Workout; 14] = [
         Workout::Treadmill,
         Workout::Hike,
+        Workout::JumpRope,
         Workout::Bike,
+        Workout::HulaHoop,
+        Workout::PushUp,
         Workout::Stairs,
+        Workout::Dumbbell,
         Workout::PullUp,
+        Workout::Squat,
         Workout::Deadlift,
+        Workout::Boxing,
+        Workout::Rowing,
+        Workout::BenchPress,
     ];
 
     /// `state.txt`에서 쓰는 이름표
@@ -37,6 +59,14 @@ impl Workout {
             Workout::Stairs => "stairs",
             Workout::PullUp => "pullup",
             Workout::Deadlift => "deadlift",
+            Workout::JumpRope => "jumprope",
+            Workout::HulaHoop => "hulahoop",
+            Workout::Dumbbell => "dumbbell",
+            Workout::Squat => "squat",
+            Workout::PushUp => "pushup",
+            Workout::Boxing => "boxing",
+            Workout::Rowing => "rowing",
+            Workout::BenchPress => "benchpress",
         }
     }
 
@@ -48,6 +78,14 @@ impl Workout {
             Workout::Stairs => tr!("천국의 계단", "Stair climber"),
             Workout::PullUp => tr!("턱걸이", "Pull-ups"),
             Workout::Deadlift => tr!("데드리프트", "Deadlifts"),
+            Workout::JumpRope => tr!("줄넘기", "Jump rope"),
+            Workout::HulaHoop => tr!("훌라후프", "Hula hoop"),
+            Workout::Dumbbell => tr!("덤벨", "Dumbbell curls"),
+            Workout::Squat => tr!("스쿼트", "Squats"),
+            Workout::PushUp => tr!("팔굽혀펴기", "Push-ups"),
+            Workout::Boxing => tr!("샌드백", "Punching bag"),
+            Workout::Rowing => tr!("로잉머신", "Rowing machine"),
+            Workout::BenchPress => tr!("벤치프레스", "Bench press"),
         }
     }
 
@@ -60,6 +98,14 @@ impl Workout {
             Workout::Stairs => 75,
             Workout::PullUp => 150,
             Workout::Deadlift => 250,
+            Workout::JumpRope => 15,
+            Workout::HulaHoop => 40,
+            Workout::Dumbbell => 125,
+            Workout::Squat => 175,
+            Workout::PushUp => 60,
+            Workout::Boxing => 350,
+            Workout::Rowing => 400,
+            Workout::BenchPress => 600,
         }
     }
 
@@ -78,9 +124,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rows_follow_the_unlock_order() {
-        let rows: Vec<_> = Workout::ALL.into_iter().map(Workout::row).collect();
-        assert_eq!(rows, [None, Some(0), Some(1), Some(2), Some(3), Some(4)]);
+    fn every_workout_has_its_own_row() {
+        // 옛 그림도 계속 쓰므로 이미 있는 줄은 자리를 바꾸면 안 된다
+        let old = ["hike", "bike", "stairs", "pullup", "deadlift"].map(|id| Workout::find(id).unwrap().row());
+        assert_eq!(old, [Some(0), Some(1), Some(2), Some(3), Some(4)]);
+        let mut rows: Vec<_> = Workout::ALL.into_iter().filter_map(Workout::row).collect();
+        rows.sort_unstable();
+        assert!(rows.into_iter().eq(0..Workout::ALL.len() - 1));
         assert!(Workout::ALL.is_sorted_by_key(|w| w.hours()));
         assert!(Workout::ALL.into_iter().all(|w| Workout::find(w.id()) == Some(w)));
     }
